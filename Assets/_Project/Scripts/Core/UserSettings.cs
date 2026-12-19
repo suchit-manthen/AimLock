@@ -21,6 +21,7 @@ namespace AimLock.Core
         [JsonProperty("audioVolume")] public float AudioVolume = 0.65f;
         [JsonProperty("allowMovement")] public bool AllowMovement = true;
         [JsonProperty("showViewmodel")] public bool ShowViewmodel = true;
+        [JsonProperty("showBulletTracers")] public bool ShowBulletTracers = true;
         [JsonProperty("showShootingErrorGraph")] public bool ShowShootingErrorGraph = true;
     }
 

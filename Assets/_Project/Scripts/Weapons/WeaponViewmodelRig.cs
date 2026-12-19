@@ -5,11 +5,11 @@ using UnityEngine;
 namespace AimLock.Weapons
 {
     /// <summary>
-    /// Procedural stylized weapon framing for all 3 games:
-    /// - Valorant (FP): Bottom-right Vandal rifle silhouette with dark receiver, crimson trim & barrel
-    /// - CS2 (FP): Bottom-right AK-47 silhouette with dark steel receiver, wood handguard & curved magazine
-    /// - Deadlock (TP): Third-person Carbine mounted on the character's right arm
-    /// Includes movement sway, recoil kickback, and muzzle flash.
+    /// Stylized, detailed weapon framing for all 3 games:
+    /// - Valorant (FP): Sculpted crimson/titanium Vandal with handguard ribs, grip hand, and side gun buddy
+    /// - CS2 (FP): Classic AK-47 with stamped receiver, walnut wood handguards, cleaning rod, and curved banana mag
+    /// - Deadlock (TP): Third-person brass & gunmetal Carbine mounted on the right arm
+    /// Includes frame-rate-independent exponential sway, lateral strafe roll, recoil kick, and compact muzzle flash.
     /// </summary>
     public sealed class WeaponViewmodelRig : MonoBehaviour
     {
@@ -33,9 +33,10 @@ namespace AimLock.Weapons
         public bool ViewmodelVisible { get; private set; } = true;
 
         private string _activeGameId = "valorant";
-        private Vector3 _fpRestLocalPos = new Vector3(0.24f, -0.22f, 0.44f);
-        private Vector3 _fpRestLocalEuler = new Vector3(0f, -2.5f, 0f);
+        private readonly Vector3 _fpRestLocalPos = new Vector3(0.245f, -0.225f, 0.42f);
+        private readonly Vector3 _fpRestLocalEuler = new Vector3(1.2f, -4.5f, 1.2f);
         private float _bobPhase;
+        private float _idlePhase;
         private float _recoilKick;
         private float _flashTimer;
 
@@ -114,9 +115,9 @@ namespace AimLock.Weapons
         {
             switch (_activeGameId)
             {
-                case "valorant": return new Color(1.0f, 0.42f, 0.12f, 0.95f); // Warm Vandal orange-red tracer
-                case "cs2": return new Color(1.0f, 0.85f, 0.30f, 0.95f);      // Classic AK brass-yellow tracer
-                case "deadlock": return new Color(0.25f, 0.92f, 1.0f, 0.95f); // Crisp cyan hero tracer
+                case "valorant": return new Color(1.0f, 0.62f, 0.30f, 0.48f); // Subtle warm Vandal streak
+                case "cs2": return new Color(1.0f, 0.90f, 0.55f, 0.45f);      // Subtle brass-white AK streak
+                case "deadlock": return new Color(0.45f, 0.92f, 1.0f, 0.52f); // Crisp cyan hero streak
                 default: return Color.white;
             }
         }
@@ -124,7 +125,7 @@ namespace AimLock.Weapons
         public void TriggerFireVisual()
         {
             _recoilKick = 1f;
-            _flashTimer = 0.04f;
+            _flashTimer = 0.028f; // Ultra-brief 2-frame tactical flash
             SetFlashActive(true);
         }
 
@@ -137,51 +138,53 @@ namespace AimLock.Weapons
 
         private void LateUpdate()
         {
-            float dt = Time.unscaledDeltaTime;
+            float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
 
             if (_flashTimer > 0f)
             {
                 _flashTimer -= dt;
-                if (_flashTimer <= 0f)
-                {
-                    SetFlashActive(false);
-                }
+                if (_flashTimer <= 0f) SetFlashActive(false);
             }
 
-            _recoilKick = Mathf.MoveTowards(_recoilKick, 0f, dt * 8.5f);
+            // Crisp exponential recoil recovery
+            _recoilKick *= Mathf.Exp(-15f * dt);
+            if (_recoilKick < 0.002f) _recoilKick = 0f;
 
             float speedFrac = movementController != null ? Mathf.Clamp01(movementController.SpeedFraction) : 0f;
+            float lateralFrac = movementController != null ? movementController.LocalLateralSpeedFraction : 0f;
             bool grounded = movementController == null || movementController.CurrentState.IsGrounded;
             bool crouching = movementController != null && movementController.CurrentState.IsCrouching;
 
             if (fpSocket != null && _activeGameId != "deadlock")
             {
-                if (grounded && speedFrac > 0.08f)
+                _idlePhase += dt * 1.8f;
+                float idleY = Mathf.Sin(_idlePhase) * 0.0018f;
+
+                if (grounded && speedFrac > 0.06f)
                 {
-                    _bobPhase += dt * Mathf.Lerp(6f, 11.5f, speedFrac);
-                }
-                else
-                {
-                    _bobPhase = Mathf.Lerp(_bobPhase, 0f, dt * 6f);
+                    _bobPhase += dt * Mathf.Lerp(6.5f, 10.5f, speedFrac);
                 }
 
-                float bobX = Mathf.Cos(_bobPhase) * 0.011f * speedFrac;
-                float bobY = Mathf.Abs(Mathf.Sin(_bobPhase)) * -0.012f * speedFrac;
-                float crouchDip = crouching ? -0.025f : 0f;
-                float airDip = grounded ? 0f : -0.03f;
+                float bobScale = grounded ? speedFrac : 0f;
+                float bobX = Mathf.Cos(_bobPhase) * 0.0075f * bobScale;
+                float bobY = Mathf.Abs(Mathf.Sin(_bobPhase)) * -0.0085f * bobScale;
+                float crouchDip = crouching ? -0.018f : 0f;
+                float airDip = grounded ? 0f : -0.024f;
 
-                Vector3 recoilPos = new Vector3(0f, _recoilKick * 0.012f, -_recoilKick * 0.055f);
-                Vector3 targetPos = _fpRestLocalPos + new Vector3(bobX, bobY + crouchDip + airDip, 0f) + recoilPos;
-                Vector3 targetEuler = _fpRestLocalEuler + new Vector3(-_recoilKick * 5.2f, 0f, -bobX * 140f);
+                Vector3 recoilPos = new Vector3(0f, _recoilKick * 0.008f, -_recoilKick * 0.042f);
+                Vector3 targetPos = _fpRestLocalPos + new Vector3(bobX - lateralFrac * 0.008f, idleY + bobY + crouchDip + airDip, 0f) + recoilPos;
+                Vector3 targetEuler = _fpRestLocalEuler + new Vector3(-_recoilKick * 3.8f, 0f, -lateralFrac * 2.2f);
 
-                fpSocket.localPosition = Vector3.Lerp(fpSocket.localPosition, targetPos, Mathf.Clamp01(dt * 28f));
-                fpSocket.localRotation = Quaternion.Slerp(fpSocket.localRotation, Quaternion.Euler(targetEuler), Mathf.Clamp01(dt * 28f));
+                float smooth = 1f - Mathf.Exp(-22f * dt);
+                fpSocket.localPosition = Vector3.Lerp(fpSocket.localPosition, targetPos, smooth);
+                fpSocket.localRotation = Quaternion.Slerp(fpSocket.localRotation, Quaternion.Euler(targetEuler), smooth);
             }
             else if (tpWeaponRoot != null && _activeGameId == "deadlock")
             {
-                // Subtle third-person weapon kickback
                 Vector3 rest = new Vector3(0.32f, 1.24f, 0.24f);
-                tpWeaponRoot.localPosition = rest + new Vector3(0f, 0f, -_recoilKick * 0.05f);
+                Vector3 target = rest + new Vector3(0f, 0f, -_recoilKick * 0.04f);
+                float smooth = 1f - Mathf.Exp(-22f * dt);
+                tpWeaponRoot.localPosition = Vector3.Lerp(tpWeaponRoot.localPosition, target, smooth);
             }
         }
     }

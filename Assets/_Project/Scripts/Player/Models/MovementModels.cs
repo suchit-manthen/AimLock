@@ -232,22 +232,24 @@ namespace AimLock.Player.Models
             if (state.IsDashing)
             {
                 state.DashTimer -= dt;
-                vel = new Vector2(state.DashDir.x, state.DashDir.z) * cfg.DashSpeed;
+                float dashFrac = Mathf.Clamp01(state.DashTimer / Mathf.Max(0.01f, cfg.DashDurationSec));
+                // Smooth ease-out near end of dash so transition back to running feels fluid
+                float currentDashSpd = Mathf.Lerp(maxSpeed * 1.08f, cfg.DashSpeed, Mathf.Sqrt(dashFrac));
+                vel = new Vector2(state.DashDir.x, state.DashDir.z) * currentDashSpd;
                 state.IsCrouching = false;
                 state.IsWalking = false;
 
                 // Dash-into-slide cancel on Ctrl!
-                if (input.CrouchHeld && state.IsGrounded && state.DashTimer <= cfg.DashDurationSec * 0.6f)
+                if (input.CrouchHeld && state.IsGrounded && state.DashTimer <= cfg.DashDurationSec * 0.65f)
                 {
                     state.IsDashing = false;
                     state.IsSliding = true;
                     state.IsCrouching = true;
-                    vel *= cfg.SlideInitialBoost * 0.72f;
+                    vel *= cfg.SlideInitialBoost * 0.78f;
                 }
                 else if (state.DashTimer <= 0f)
                 {
                     state.IsDashing = false;
-                    vel = vel.normalized * maxSpeed;
                 }
             }
             else if (state.IsGrounded)

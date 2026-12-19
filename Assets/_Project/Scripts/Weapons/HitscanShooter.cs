@@ -109,6 +109,11 @@ namespace AimLock.Weapons
             if (hitAudio != null) hitAudio.SetVolume(volume);
         }
 
+        public void SetTracersEnabled(bool enabled)
+        {
+            if (tracerPool != null) tracerPool.TracersEnabled = enabled;
+        }
+
         public void ResetSeed(int? seed = null)
         {
             _spreadRng = new SeededRng(seed);
@@ -170,13 +175,15 @@ namespace AimLock.Weapons
                 weaponViewmodel.TriggerFireVisual();
             }
 
+            movementController?.NotifyShotFeedback(acc.WasMovingInaccurate, csMs);
+
             if (tracerPool != null)
             {
                 Vector3 muzzle = weaponViewmodel != null ? weaponViewmodel.GetMuzzleWorldPosition() : centerRay.origin;
                 Color tracerColor = acc.WasMovingInaccurate
-                    ? new Color(1f, 0.32f, 0.15f, 0.95f) // Bright orange-red warning tracer when moving-inaccurate!
-                    : (weaponViewmodel != null ? weaponViewmodel.GetTracerColor() : Color.cyan);
-                tracerPool.SpawnTracer(muzzle, hitPoint, tracerColor, hitSurface);
+                    ? new Color(1f, 0.52f, 0.22f, 0.65f)
+                    : (weaponViewmodel != null ? weaponViewmodel.GetTracerColor() : Color.white);
+                tracerPool.SpawnTracer(muzzle, hitPoint, tracerColor, hitSurface && !hitTarget, emphasizeMovingError: acc.WasMovingInaccurate);
             }
 
             if (hitAudio != null)
@@ -235,13 +242,13 @@ namespace AimLock.Weapons
                     _trackingTracerCooldown -= Time.unscaledDeltaTime;
                     if (_trackingTracerCooldown <= 0f)
                     {
-                        _trackingTracerCooldown = 0.085f;
+                        _trackingTracerCooldown = 0.11f;
                         weaponViewmodel?.TriggerFireVisual();
                         if (tracerPool != null)
                         {
                             Vector3 muzzle = weaponViewmodel != null ? weaponViewmodel.GetMuzzleWorldPosition() : ray.origin;
                             Color c = weaponViewmodel != null ? weaponViewmodel.GetTracerColor() : Color.cyan;
-                            tracerPool.SpawnTracer(muzzle, hitPoint, c, hitAny);
+                            tracerPool.SpawnTracer(muzzle, hitPoint, c, hitAny && !onTarget, emphasizeMovingError: false);
                         }
                     }
 

@@ -57,7 +57,11 @@ namespace AimLock.UI
 
         // M2 Movement & Shooting Error HUD
         private VisualElement _movementStrip;
-        private VisualElement _speedBarFill;
+        private Label _keyALabel;
+        private Label _keyDLabel;
+        private VisualElement _deadzoneBand;
+        private VisualElement _strafeFillLeft;
+        private VisualElement _strafeFillRight;
         private Label _moveStateBadge;
         private Label _moveSpeedLabel;
         private Label _moveCsLabel;
@@ -91,6 +95,7 @@ namespace AimLock.UI
         private Toggle _preserveCmToggle;
         private Toggle _allowMoveToggle;
         private Toggle _showViewmodelToggle;
+        private Toggle _showTracersToggle;
         private Toggle _showErrorGraphToggle;
         private Slider _deadlockFovSlider;
         private Label _deadlockFovLabel;
@@ -184,10 +189,7 @@ namespace AimLock.UI
 
         private void HandleHitVisual(bool hit)
         {
-            if (hit && _mainCrosshair != null)
-            {
-                _mainCrosshair.TriggerHitFlash();
-            }
+            // Audio cue only (crosshair remains completely clean without hit rings)
         }
 
         private void HandleDrillStateChanged()
@@ -233,11 +235,6 @@ namespace AimLock.UI
 
         private void Update()
         {
-            if (_mainCrosshair != null)
-            {
-                _mainCrosshair.Tick(Time.unscaledDeltaTime);
-            }
-
             if (rawInput != null)
             {
                 if (rawInput.ToggleMenuPressed)
@@ -314,6 +311,7 @@ namespace AimLock.UI
             if (shooter != null)
             {
                 shooter.SetVolume(_settings.AudioVolume);
+                shooter.SetTracersEnabled(_settings.ShowBulletTracers);
             }
 
             if (_shootingErrorBox != null)
@@ -449,12 +447,76 @@ namespace AimLock.UI
                 if (showStrip)
                 {
                     MovementState st = movementController.CurrentState;
-                    float frac = Mathf.Clamp01(movementController.SpeedFraction);
-                    _speedBarFill.style.width = Length.Percent(frac * 100f);
+                    bool isDeadlock = _activeProfile.Id == "deadlock";
+                    float deadzoneFrac = isDeadlock ? 1.0f : Mathf.Clamp(movementController.AccuracyThresholdFraction, 0.1f, 0.95f);
 
+                    // Size center accurate deadzone bracket dynamically for the active game
+                    if (_deadzoneBand != null)
+                    {
+                        float halfPct = deadzoneFrac * 50f;
+                        _deadzoneBand.style.left = Length.Percent(50f - halfPct);
+                        _deadzoneBand.style.width = Length.Percent(halfPct * 2f);
+                    }
+
+                    // Keycap glow for A / D
+                    float inputX = movementController.RawMoveInputX;
+                    StyleKeyCap(_keyALabel, inputX < -0.1f);
+                    StyleKeyCap(_keyDLabel, inputX > 0.1f);
+
+                    // Bi-directional lateral speed bar (with fallback to forward/back magnitude when pressing W/S)
+                    float lat = movementController.LocalLateralSpeedFraction;
+                    float totalFrac = Mathf.Clamp01(movementController.SpeedFraction);
+                    float signedDisplay = Mathf.Abs(lat) >= 0.04f ? lat : (inputX < 0f ? -totalFrac : totalFrac);
+
+                    Color barColor;
+                    if (st.IsDashing) barColor = new Color(0.15f, 0.85f, 1f);
+                    else if (!st.IsGrounded) barColor = new Color(1f, 0.28f, 0.28f);
+                    else if (isDeadlock || movementController.IsInAccurateDeadzone) barColor = new Color(0.24f, 0.95f, 0.52f);
+                    else barColor = new Color(1f, 0.52f, 0.14f);
+
+                    if (signedDisplay < 0f)
+                    {
+                        float pct = Mathf.Clamp01(-signedDisplay) * 50f;
+                        _strafeFillLeft.style.left = Length.Percent(50f - pct);
+                        _strafeFillLeft.style.width = Length.Percent(pct);
+                        _strafeFillLeft.style.backgroundColor = barColor;
+                        _strafeFillRight.style.width = Length.Percent(0f);
+                    }
+                    else
+                    {
+                        float pct = Mathf.Clamp01(signedDisplay) * 50f;
+                        _strafeFillRight.style.left = Length.Percent(50f);
+                        _strafeFillRight.style.width = Length.Percent(pct);
+                        _strafeFillRight.style.backgroundColor = barColor;
+                        _strafeFillLeft.style.width = Length.Percent(0f);
+                    }
+
+                    // Priority status/feedback badge (counter-strafe grade > movement state)
                     string statusText;
                     Color statusColor;
-                    if (st.IsDashing)
+                    if (movementController.RecentFeedbackTimer > 0f && !isDeadlock)
+                    {
+                        switch (movementController.RecentFeedback)
+                        {
+                            case StrafeFeedbackKind.CleanStop:
+                                statusText = $"CLEAN STOP  {movementController.RecentFeedbackValueMs:F0}ms";
+                                statusColor = new Color(0.24f, 1f, 0.62f);
+                                break;
+                            case StrafeFeedbackKind.OverStrafed:
+                                statusText = "OVER-STRAFED";
+                                statusColor = new Color(1f, 0.78f, 0.22f);
+                                break;
+                            case StrafeFeedbackKind.MovingShot:
+                                statusText = "MOVING SHOT!";
+                                statusColor = new Color(1f, 0.34f, 0.26f);
+                                break;
+                            default:
+                                statusText = "ACCURATE";
+                                statusColor = new Color(0.28f, 0.95f, 0.52f);
+                                break;
+                        }
+                    }
+                    else if (st.IsDashing)
                     {
                         statusText = "DASHING";
                         statusColor = new Color(0.15f, 0.85f, 1f);
@@ -469,7 +531,7 @@ namespace AimLock.UI
                         statusText = "SLIDING • ACC";
                         statusColor = new Color(0.2f, 0.95f, 0.75f);
                     }
-                    else if (_activeProfile.Id == "deadlock")
+                    else if (isDeadlock)
                     {
                         statusText = "STRAFE READY";
                         statusColor = new Color(0.35f, 0.95f, 0.55f);
@@ -481,27 +543,19 @@ namespace AimLock.UI
                     }
                     else
                     {
-                        statusText = st.IsWalking ? "WALK INACCURATE" : "MOVING INACCURATE";
+                        statusText = st.IsWalking ? "WALK SPREAD" : "MOVING SPREAD";
                         statusColor = new Color(1f, 0.52f, 0.14f);
                     }
 
                     _moveStateBadge.text = statusText;
                     _moveStateBadge.style.color = statusColor;
-                    _speedBarFill.style.backgroundColor = statusColor;
-                    _moveSpeedLabel.text = $"{_activeProfile.WeaponDisplayName.ToUpperInvariant()}  •  {movementController.FormatSpeedDisplay()}";
+                    _moveSpeedLabel.text = $"{_activeProfile.WeaponDisplayName.ToUpperInvariant()}  •  {movementController.FormatSpeedDisplay()}  (DZ ≤{deadzoneFrac * 100f:F0}%)";
 
-                    if (s.LastCounterStrafeMs > 0.0)
-                    {
-                        _moveCsLabel.text = $"CS {s.LastCounterStrafeMs:F0}ms (Avg {s.AvgCounterStrafeMs:F0}ms)";
-                        _moveCsLabel.style.color = new Color(0.45f, 0.95f, 1f);
-                    }
-                    else
-                    {
-                        _moveCsLabel.text = $"MOVING SHOTS {s.MovingShotPercent:F0}%";
-                        _moveCsLabel.style.color = s.MovingShotPercent > 15f
-                            ? new Color(1f, 0.55f, 0.25f)
-                            : new Color(0.75f, 0.84f, 0.92f);
-                    }
+                    string avgCs = s.CounterStrafeSamples > 0 ? $"{s.AvgCounterStrafeMs:F0}ms" : "--";
+                    _moveCsLabel.text = $"CLEAN {s.AccurateStopPercent:F0}%  •  AVG CS {avgCs}";
+                    _moveCsLabel.style.color = s.MovingShotPercent > 20f
+                        ? new Color(1f, 0.58f, 0.26f)
+                        : new Color(0.55f, 0.92f, 1f);
                 }
             }
 
@@ -554,6 +608,7 @@ namespace AimLock.UI
             _preserveCmToggle.value = _settings.PreserveCm360OnGameSwitch;
             if (_allowMoveToggle != null) _allowMoveToggle.value = _settings.AllowMovement;
             if (_showViewmodelToggle != null) _showViewmodelToggle.value = _settings.ShowViewmodel;
+            if (_showTracersToggle != null) _showTracersToggle.value = _settings.ShowBulletTracers;
             if (_showErrorGraphToggle != null) _showErrorGraphToggle.value = _settings.ShowShootingErrorGraph;
 
             _deadlockFovSlider.SetEnabled(_activeProfile.Id == "deadlock");
@@ -746,45 +801,99 @@ namespace AimLock.UI
             _shootingErrorBox.Add(_shootingErrorStats);
             root.Add(_shootingErrorBox);
 
-            // 3C. Live Movement Speed & Counter-Strafe Strip (bottom-center above hints)
+            // 3C. Upgraded Tactical Bi-Directional Strafe & Counter-Strafe Meter (bottom-center)
             _movementStrip = new VisualElement { name = "hud-movement-strip", pickingMode = PickingMode.Ignore };
             _movementStrip.style.position = Position.Absolute;
-            _movementStrip.style.bottom = 44;
+            _movementStrip.style.bottom = 42;
             _movementStrip.style.alignSelf = Align.Center;
-            _movementStrip.style.flexDirection = FlexDirection.Row;
+            _movementStrip.style.flexDirection = FlexDirection.Column;
             _movementStrip.style.alignItems = Align.Center;
-            _movementStrip.style.backgroundColor = new Color(0.05f, 0.07f, 0.10f, 0.80f);
-            _movementStrip.style.paddingLeft = 12;
-            _movementStrip.style.paddingRight = 12;
-            _movementStrip.style.paddingTop = 5;
-            _movementStrip.style.paddingBottom = 5;
-            SetRadius(_movementStrip, 6);
+            _movementStrip.style.backgroundColor = new Color(0.05f, 0.07f, 0.10f, 0.82f);
+            _movementStrip.style.paddingLeft = 14;
+            _movementStrip.style.paddingRight = 14;
+            _movementStrip.style.paddingTop = 6;
+            _movementStrip.style.paddingBottom = 6;
+            SetRadius(_movementStrip, 8);
             SetBorder(_movementStrip, 1, new Color(1f, 1f, 1f, 0.14f));
 
-            _moveStateBadge = MakeHudChip("ACCURATE", new Color(0.28f, 0.95f, 0.52f), 11.5f, FontStyle.Bold);
-            _moveStateBadge.style.minWidth = 118;
+            // Row 1: [A] <===| DEADZONE |===> [D]
+            var gaugeRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            gaugeRow.style.flexDirection = FlexDirection.Row;
+            gaugeRow.style.alignItems = Align.Center;
+            gaugeRow.style.marginBottom = 5;
+
+            _keyALabel = MakeKeyCap("A");
+            _keyDLabel = MakeKeyCap("D");
 
             var barBg = new VisualElement { pickingMode = PickingMode.Ignore };
-            barBg.style.width = 110;
-            barBg.style.height = 8;
-            barBg.style.backgroundColor = new Color(0.14f, 0.18f, 0.24f, 1f);
-            barBg.style.marginRight = 10;
+            barBg.style.width = 240;
+            barBg.style.height = 12;
+            barBg.style.backgroundColor = new Color(0.11f, 0.14f, 0.19f, 1f);
+            barBg.style.marginLeft = 8;
+            barBg.style.marginRight = 8;
+            barBg.style.overflow = Overflow.Hidden;
             SetRadius(barBg, 4);
 
-            _speedBarFill = new VisualElement { pickingMode = PickingMode.Ignore };
-            _speedBarFill.style.height = Length.Percent(100);
-            _speedBarFill.style.width = Length.Percent(0);
-            _speedBarFill.style.backgroundColor = new Color(0.28f, 0.95f, 0.52f);
-            SetRadius(_speedBarFill, 4);
-            barBg.Add(_speedBarFill);
+            // Accurate deadzone band centered inside the gauge
+            _deadzoneBand = new VisualElement { pickingMode = PickingMode.Ignore };
+            _deadzoneBand.style.position = Position.Absolute;
+            _deadzoneBand.style.top = 0;
+            _deadzoneBand.style.bottom = 0;
+            _deadzoneBand.style.left = Length.Percent(36);
+            _deadzoneBand.style.width = Length.Percent(28);
+            _deadzoneBand.style.backgroundColor = new Color(0.16f, 0.62f, 0.34f, 0.25f);
+            _deadzoneBand.style.borderLeftWidth = 1;
+            _deadzoneBand.style.borderRightWidth = 1;
+            _deadzoneBand.style.borderLeftColor = new Color(0.4f, 1f, 0.65f, 0.7f);
+            _deadzoneBand.style.borderRightColor = new Color(0.4f, 1f, 0.65f, 0.7f);
+            barBg.Add(_deadzoneBand);
 
-            _moveSpeedLabel = MakeHudChip("VANDAL  •  0.00 m/s", new Color(0.85f, 0.9f, 0.96f), 11f, FontStyle.Normal);
-            _moveCsLabel = MakeHudChip("MOVING SHOTS 0%", new Color(0.45f, 0.95f, 1f), 11f, FontStyle.Bold);
+            // Bi-directional velocity bars extending from center
+            _strafeFillLeft = new VisualElement { pickingMode = PickingMode.Ignore };
+            _strafeFillLeft.style.position = Position.Absolute;
+            _strafeFillLeft.style.top = 2;
+            _strafeFillLeft.style.bottom = 2;
+            _strafeFillLeft.style.left = Length.Percent(50);
+            _strafeFillLeft.style.width = Length.Percent(0);
+            barBg.Add(_strafeFillLeft);
 
-            _movementStrip.Add(_moveStateBadge);
-            _movementStrip.Add(barBg);
-            _movementStrip.Add(_moveSpeedLabel);
-            _movementStrip.Add(_moveCsLabel);
+            _strafeFillRight = new VisualElement { pickingMode = PickingMode.Ignore };
+            _strafeFillRight.style.position = Position.Absolute;
+            _strafeFillRight.style.top = 2;
+            _strafeFillRight.style.bottom = 2;
+            _strafeFillRight.style.left = Length.Percent(50);
+            _strafeFillRight.style.width = Length.Percent(0);
+            barBg.Add(_strafeFillRight);
+
+            // Center 0-velocity hairline tick
+            var centerTick = new VisualElement { pickingMode = PickingMode.Ignore };
+            centerTick.style.position = Position.Absolute;
+            centerTick.style.left = Length.Percent(50);
+            centerTick.style.top = 0;
+            centerTick.style.bottom = 0;
+            centerTick.style.width = 1;
+            centerTick.style.backgroundColor = new Color(1f, 1f, 1f, 0.65f);
+            barBg.Add(centerTick);
+
+            gaugeRow.Add(_keyALabel);
+            gaugeRow.Add(barBg);
+            gaugeRow.Add(_keyDLabel);
+            _movementStrip.Add(gaugeRow);
+
+            // Row 2: State/Grade + Speed + Clean Stops & Avg CS
+            var infoRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            infoRow.style.flexDirection = FlexDirection.Row;
+            infoRow.style.alignItems = Align.Center;
+
+            _moveStateBadge = MakeHudChip("ACCURATE", new Color(0.28f, 0.95f, 0.52f), 11f, FontStyle.Bold);
+            _moveStateBadge.style.minWidth = 112;
+            _moveSpeedLabel = MakeHudChip("VANDAL  •  0.00 m/s", new Color(0.84f, 0.90f, 0.96f), 10.5f, FontStyle.Normal);
+            _moveCsLabel = MakeHudChip("CLEAN 100%  •  AVG CS --", new Color(0.55f, 0.92f, 1f), 10.5f, FontStyle.Bold);
+
+            infoRow.Add(_moveStateBadge);
+            infoRow.Add(_moveSpeedLabel);
+            infoRow.Add(_moveCsLabel);
+            _movementStrip.Add(infoRow);
             root.Add(_movementStrip);
 
             // 4. Bottom Keybind Hint
@@ -808,7 +917,7 @@ namespace AimLock.UI
             // 5. Click-to-Lock Banner + clickable Settings button (helpful in Unity Editor when ESC unlocks cursor)
             _clickToLockBanner = new VisualElement();
             _clickToLockBanner.style.position = Position.Absolute;
-            _clickToLockBanner.style.bottom = 86;
+            _clickToLockBanner.style.bottom = 108;
             _clickToLockBanner.style.alignSelf = Align.Center;
             _clickToLockBanner.style.flexDirection = FlexDirection.Row;
             _clickToLockBanner.style.alignItems = Align.Center;
@@ -1066,6 +1175,11 @@ namespace AimLock.UI
                 _settings.ShowViewmodel = v;
                 ApplyProfileAndSettings(save: true);
             });
+            _showTracersToggle = MakeToggle("Minimal Bullet Tracers", _settings.ShowBulletTracers, v =>
+            {
+                _settings.ShowBulletTracers = v;
+                ApplyProfileAndSettings(save: true);
+            });
             _showErrorGraphToggle = MakeToggle("Show Shooting Error Graph", _settings.ShowShootingErrorGraph, v =>
             {
                 _settings.ShowShootingErrorGraph = v;
@@ -1073,6 +1187,7 @@ namespace AimLock.UI
             });
             col1.Add(_allowMoveToggle);
             col1.Add(_showViewmodelToggle);
+            col1.Add(_showTracersToggle);
             col1.Add(_showErrorGraphToggle);
 
             columns.Add(col1);
@@ -1253,6 +1368,31 @@ namespace AimLock.UI
             h.style.marginBottom = 10;
             col.Add(h);
             return col;
+        }
+
+        private static Label MakeKeyCap(string keyText)
+        {
+            var l = new Label(keyText) { pickingMode = PickingMode.Ignore };
+            l.style.width = 20;
+            l.style.height = 18;
+            l.style.fontSize = 10.5f;
+            l.style.unityFontStyleAndWeight = FontStyle.Bold;
+            l.style.unityTextAlign = TextAnchor.MiddleCenter;
+            l.style.color = new Color(0.65f, 0.72f, 0.80f);
+            l.style.backgroundColor = new Color(0.11f, 0.14f, 0.19f, 1f);
+            SetRadius(l, 3);
+            SetBorder(l, 1, new Color(1f, 1f, 1f, 0.14f));
+            return l;
+        }
+
+        private static void StyleKeyCap(Label keyCap, bool pressed)
+        {
+            if (keyCap == null) return;
+            keyCap.style.backgroundColor = pressed
+                ? new Color(0f, 0.62f, 0.78f, 1f)
+                : new Color(0.11f, 0.14f, 0.19f, 1f);
+            keyCap.style.color = pressed ? Color.white : new Color(0.65f, 0.72f, 0.80f);
+            SetBorder(keyCap, 1, pressed ? new Color(0.25f, 0.95f, 1f, 0.95f) : new Color(1f, 1f, 1f, 0.14f));
         }
 
         private static Label MakeHudChip(string text, Color color, float size, FontStyle style)

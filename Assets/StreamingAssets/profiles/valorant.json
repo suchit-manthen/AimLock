@@ -18,9 +18,9 @@
     "runSpeed": 5.4,
     "walkMultiplier": 0.55,
     "duckMultiplier": 0.42,
-    "accel": 34.0,
-    "brakingDecel": 28.0,
-    "counterStrafeBoost": 1.32,
+    "accel": 38.0,
+    "brakingDecel": 29.5,
+    "counterStrafeBoost": 1.35,
     "jumpVelocityMps": 4.8,
     "gravityMps2": 15.5
   },
