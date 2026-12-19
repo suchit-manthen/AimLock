@@ -1,0 +1,21 @@
+{
+  "name": "AimLock.Scenarios",
+  "rootNamespace": "AimLock.Scenarios",
+  "references": [
+    "AimLock.Core",
+    "AimLock.Player",
+    "AimLock.Weapons",
+    "AimLock.Bots",
+    "AimLock.Maps",
+    "AimLock.Stats"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

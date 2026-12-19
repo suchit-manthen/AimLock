@@ -1,0 +1,30 @@
+{
+  "name": "AimLock.Tests.PlayMode",
+  "rootNamespace": "AimLock.Tests.PlayMode",
+  "references": [
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner",
+    "AimLock.Core",
+    "AimLock.Input",
+    "AimLock.Player",
+    "AimLock.Weapons",
+    "AimLock.Bots",
+    "AimLock.Scenarios",
+    "AimLock.Maps",
+    "AimLock.Stats"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll",
+    "Newtonsoft.Json.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

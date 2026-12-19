@@ -1,0 +1,35 @@
+{
+  "id": "cs2",
+  "displayName": "Counter-Strike 2",
+  "yawDegPerCount": 0.022,
+  "pitchDegPerCount": 0.022,
+  "fov": {
+    "mode": "hor_plus_from_4x3",
+    "baseHFovDeg": 90.0
+  },
+  "cameraMode": "first_person",
+  "eyeHeightUnits": 64,
+  "crouchEyeHeightUnits": 46,
+  "unitToMeters": 0.0254,
+  "movementModel": "source_pmove",
+  "movementParams": {
+    "sv_accelerate": 5.5,
+    "sv_friction": 5.2,
+    "sv_stopspeed": 80,
+    "walkMultiplier": 0.52,
+    "duckMultiplier": 0.34
+  },
+  "accuracy": {
+    "inaccurateAboveFractionOfMaxSpeed": 0.34
+  },
+  "recoilPresentation": {
+    "viewPunchFraction": 0.5,
+    "crosshairFollowsRecoil": false
+  },
+  "zoomSensModel": "cs2_linear_fov_ratio",
+  "_verify": [
+    "eyeHeightUnits",
+    "movementParams",
+    "recoilPresentation.viewPunchFraction"
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "name": "AimLock.Input",
+  "rootNamespace": "AimLock.Input",
+  "references": [
+    "AimLock.Core",
+    "Unity.InputSystem"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

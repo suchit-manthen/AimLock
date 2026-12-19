@@ -1,0 +1,16 @@
+{
+  "name": "AimLock.Bots",
+  "rootNamespace": "AimLock.Bots",
+  "references": [
+    "AimLock.Core"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

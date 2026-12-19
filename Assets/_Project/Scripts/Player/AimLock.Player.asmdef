@@ -1,0 +1,17 @@
+{
+  "name": "AimLock.Player",
+  "rootNamespace": "AimLock.Player",
+  "references": [
+    "AimLock.Core",
+    "AimLock.Input"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

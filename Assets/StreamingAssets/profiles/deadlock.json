@@ -1,0 +1,24 @@
+{
+  "id": "deadlock",
+  "displayName": "Deadlock",
+  "yawDegPerCount": 0.044,
+  "pitchDegPerCount": 0.044,
+  "fov": {
+    "mode": "user_horizontal",
+    "hFovDeg": 90.0
+  },
+  "cameraMode": "shoulder",
+  "shoulderOffsetMeters": {
+    "x": 0.6,
+    "y": 0.3,
+    "z": -2.2
+  },
+  "unitToMeters": 0.0254,
+  "movementModel": "deadlock_kinematic",
+  "_verify": [
+    "yaw",
+    "fov default/range",
+    "shoulderOffsetMeters",
+    "movement"
+  ]
+}

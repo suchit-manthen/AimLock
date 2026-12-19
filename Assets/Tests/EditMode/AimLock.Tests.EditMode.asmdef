@@ -1,0 +1,31 @@
+{
+  "name": "AimLock.Tests.EditMode",
+  "rootNamespace": "AimLock.Tests.EditMode",
+  "references": [
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner",
+    "AimLock.Core",
+    "AimLock.Player",
+    "AimLock.Weapons",
+    "AimLock.Bots",
+    "AimLock.Scenarios",
+    "AimLock.Maps",
+    "AimLock.Stats"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll",
+    "Newtonsoft.Json.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
+}
