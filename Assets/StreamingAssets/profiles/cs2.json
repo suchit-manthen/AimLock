@@ -1,6 +1,7 @@
 {
   "id": "cs2",
   "displayName": "Counter-Strike 2",
+  "weaponDisplayName": "AK-47",
   "yawDegPerCount": 0.022,
   "pitchDegPerCount": 0.022,
   "fov": {
@@ -14,14 +15,24 @@
   "defaultSensitivity": 1.27,
   "movementModel": "source_pmove",
   "movementParams": {
+    "maxSpeedUnits": 215.0,
     "sv_accelerate": 5.5,
     "sv_friction": 5.2,
-    "sv_stopspeed": 80,
+    "sv_stopspeed": 80.0,
     "walkMultiplier": 0.52,
-    "duckMultiplier": 0.34
+    "duckMultiplier": 0.34,
+    "jumpVelocityMps": 4.9,
+    "gravityMps2": 15.5
   },
   "accuracy": {
-    "inaccurateAboveFractionOfMaxSpeed": 0.34
+    "inaccurateAboveFractionOfMaxSpeed": 0.34,
+    "standingSpreadDeg": 0.38,
+    "crouchSpreadDeg": 0.29,
+    "walkSpreadDeg": 1.6,
+    "runSpreadDeg": 7.2,
+    "airborneSpreadDeg": 11.5,
+    "movementRampExponent": 1.35,
+    "lockFireDuringDash": false
   },
   "recoilPresentation": {
     "viewPunchFraction": 0.5,
@@ -31,6 +42,7 @@
   "_verify": [
     "eyeHeightUnits",
     "movementParams",
+    "accuracy.runSpreadDeg",
     "recoilPresentation.viewPunchFraction"
   ]
 }

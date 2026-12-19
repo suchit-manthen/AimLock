@@ -4,6 +4,7 @@ using System.Globalization;
 using AimLock.Core;
 using AimLock.Input;
 using AimLock.Player;
+using AimLock.Player.Models;
 using AimLock.Scenarios;
 using AimLock.Stats;
 using AimLock.Weapons;
@@ -26,7 +27,9 @@ namespace AimLock.UI
         [SerializeField] private PanelSettings fallbackPanelSettings;
         [SerializeField] private RawMouseInput rawInput;
         [SerializeField] private LookController lookController;
+        [SerializeField] private MovementController movementController;
         [SerializeField] private CameraRig cameraRig;
+        [SerializeField] private WeaponViewmodelRig weaponViewmodel;
         [SerializeField] private HitscanShooter shooter;
         [SerializeField] private Calibration360Controller calibrationController;
         [SerializeField] private RangeDrillManager drillManager;
@@ -52,6 +55,20 @@ namespace AimLock.UI
         private Label _hudTelemetryLabel;
         private VisualElement _clickToLockBanner;
 
+        // M2 Movement & Shooting Error HUD
+        private VisualElement _movementStrip;
+        private VisualElement _speedBarFill;
+        private Label _moveStateBadge;
+        private Label _moveSpeedLabel;
+        private Label _moveCsLabel;
+
+        private VisualElement _shootingErrorBox;
+        private Label _shootingErrorHeader;
+        private Label _shootingErrorStats;
+        private readonly VisualElement[] _errBaseBars = new VisualElement[DrillStats.ErrorHistoryCapacity];
+        private readonly VisualElement[] _errMoveBars = new VisualElement[DrillStats.ErrorHistoryCapacity];
+        private int _renderedErrorVersion = -1;
+
         // Calibration Panel
         private VisualElement _calibrationPanel;
         private Label _calCountsLabel;
@@ -72,6 +89,9 @@ namespace AimLock.UI
         private TextField _sensField;
         private TextField _dpiField;
         private Toggle _preserveCmToggle;
+        private Toggle _allowMoveToggle;
+        private Toggle _showViewmodelToggle;
+        private Toggle _showErrorGraphToggle;
         private Slider _deadlockFovSlider;
         private Label _deadlockFovLabel;
         private Label _sensReadoutLabel;
@@ -88,7 +108,9 @@ namespace AimLock.UI
             PanelSettings panelSettings,
             RawMouseInput input,
             LookController look,
+            MovementController move,
             CameraRig rig,
+            WeaponViewmodelRig viewmodel,
             HitscanShooter hitscan,
             Calibration360Controller calibration,
             RangeDrillManager manager)
@@ -97,7 +119,9 @@ namespace AimLock.UI
             fallbackPanelSettings = panelSettings;
             rawInput = input;
             lookController = look;
+            movementController = move;
             cameraRig = rig;
+            weaponViewmodel = viewmodel;
             shooter = hitscan;
             calibrationController = calibration;
             drillManager = manager;
@@ -189,12 +213,18 @@ namespace AimLock.UI
             }
             else
             {
+                string csText = s.CounterStrafeSamples > 0
+                    ? $"{s.AvgCounterStrafeMs:F0} ms (Best {s.BestCounterStrafeMs:F0} ms, {s.CounterStrafeSamples} stops)"
+                    : "n/a (strafe A/D + opposite tap)";
+
                 _resultsBody.text =
                     $"Score: {s.Score}\n" +
                     $"Accuracy: {s.AccuracyPercent:F1}%  ({s.ShotsHit} / {s.ShotsFired})\n" +
                     $"Targets Destroyed: {s.TargetsDestroyed}  ({s.KillsPerSecond:F2} / sec)\n" +
                     $"Avg Time-to-Hit: {s.AverageReactionMs:F0} ms\n" +
-                    $"Profile: {_activeProfile.DisplayName}  |  {_settings.Sensitivity:F3} sens  |  {lookController.CurrentCmPer360:F2} cm/360";
+                    $"Accurate Stops: {s.AccurateStopPercent:F1}%   |   Moving Shots: {s.MovingShotPercent:F1}%\n" +
+                    $"Avg Counter-Strafe: {csText}\n" +
+                    $"Profile: {_activeProfile.DisplayName} ({_activeProfile.WeaponDisplayName})  |  {lookController.CurrentCmPer360:F2} cm/360";
             }
 
             _resultsPanel.style.display = DisplayStyle.Flex;
@@ -262,9 +292,20 @@ namespace AimLock.UI
             {
                 lookController.Configure(_activeProfile, _settings.Sensitivity, _settings.Dpi);
             }
+            if (movementController != null)
+            {
+                movementController.Configure(_activeProfile);
+                bool allowMove = _settings.AllowMovement && (drillManager == null || drillManager.ActiveDrill != AimDrillType.Calibration360);
+                movementController.MovementEnabled = allowMove;
+            }
             if (cameraRig != null)
             {
                 cameraRig.ApplyProfile(_activeProfile, _settings.DeadlockHFovDeg);
+            }
+            if (weaponViewmodel != null)
+            {
+                weaponViewmodel.ApplyProfile(_activeProfile);
+                weaponViewmodel.SetViewmodelVisible(_settings.ShowViewmodel);
             }
             if (rawInput != null)
             {
@@ -273,6 +314,11 @@ namespace AimLock.UI
             if (shooter != null)
             {
                 shooter.SetVolume(_settings.AudioVolume);
+            }
+
+            if (_shootingErrorBox != null)
+            {
+                _shootingErrorBox.style.display = _settings.ShowShootingErrorGraph ? DisplayStyle.Flex : DisplayStyle.None;
             }
 
             RefreshMenuValues();
@@ -330,6 +376,10 @@ namespace AimLock.UI
             {
                 drillManager.StartDrill(drill, _settings.RoundDurationSec, _settings.FreeplayMode);
             }
+            if (movementController != null)
+            {
+                movementController.MovementEnabled = _settings.AllowMovement && drill != AimDrillType.Calibration360;
+            }
             HighlightActiveDrillButton();
             UpdateCalibrationVisibility();
         }
@@ -355,8 +405,10 @@ namespace AimLock.UI
             string camTag = cameraRig.IsThirdPerson ? "TP" : "FP";
             _hudTelemetryLabel.text =
                 $"{s.SmoothedFps:F0} FPS ({s.FrameTimeMs:F2} ms)\n" +
-                $"{_activeProfile.DisplayName.ToUpperInvariant()} ({camTag})  |  Sens {_settings.Sensitivity:F3} @ {_settings.Dpi:F0} DPI\n" +
+                $"{_activeProfile.DisplayName.ToUpperInvariant()} ({camTag} • {_activeProfile.WeaponDisplayName.ToUpperInvariant()})  |  Sens {_settings.Sensitivity:F3}\n" +
                 $"{lookController.CurrentCmPer360:F2} cm/360  |  hFOV {cameraRig.AppliedHorizontalFovDeg:F1}° (vFOV {cameraRig.AppliedVerticalFovDeg:F1}°)";
+
+            UpdateMovementAndErrorHud(s);
 
             if (_clickToLockBanner != null && rawInput != null)
             {
@@ -387,6 +439,111 @@ namespace AimLock.UI
             }
         }
 
+        private void UpdateMovementAndErrorHud(DrillStats s)
+        {
+            if (_movementStrip != null && movementController != null)
+            {
+                bool showStrip = _settings.AllowMovement && drillManager.ActiveDrill != AimDrillType.Calibration360;
+                _movementStrip.style.display = showStrip ? DisplayStyle.Flex : DisplayStyle.None;
+
+                if (showStrip)
+                {
+                    MovementState st = movementController.CurrentState;
+                    float frac = Mathf.Clamp01(movementController.SpeedFraction);
+                    _speedBarFill.style.width = Length.Percent(frac * 100f);
+
+                    string statusText;
+                    Color statusColor;
+                    if (st.IsDashing)
+                    {
+                        statusText = "DASHING";
+                        statusColor = new Color(0.15f, 0.85f, 1f);
+                    }
+                    else if (!st.IsGrounded)
+                    {
+                        statusText = "AIRBORNE";
+                        statusColor = new Color(1f, 0.28f, 0.28f);
+                    }
+                    else if (st.IsSliding)
+                    {
+                        statusText = "SLIDING • ACC";
+                        statusColor = new Color(0.2f, 0.95f, 0.75f);
+                    }
+                    else if (_activeProfile.Id == "deadlock")
+                    {
+                        statusText = "STRAFE READY";
+                        statusColor = new Color(0.35f, 0.95f, 0.55f);
+                    }
+                    else if (movementController.IsInAccurateDeadzone)
+                    {
+                        statusText = st.IsCrouching ? "CROUCH • ACC" : "ACCURATE";
+                        statusColor = new Color(0.28f, 0.95f, 0.52f);
+                    }
+                    else
+                    {
+                        statusText = st.IsWalking ? "WALK INACCURATE" : "MOVING INACCURATE";
+                        statusColor = new Color(1f, 0.52f, 0.14f);
+                    }
+
+                    _moveStateBadge.text = statusText;
+                    _moveStateBadge.style.color = statusColor;
+                    _speedBarFill.style.backgroundColor = statusColor;
+                    _moveSpeedLabel.text = $"{_activeProfile.WeaponDisplayName.ToUpperInvariant()}  •  {movementController.FormatSpeedDisplay()}";
+
+                    if (s.LastCounterStrafeMs > 0.0)
+                    {
+                        _moveCsLabel.text = $"CS {s.LastCounterStrafeMs:F0}ms (Avg {s.AvgCounterStrafeMs:F0}ms)";
+                        _moveCsLabel.style.color = new Color(0.45f, 0.95f, 1f);
+                    }
+                    else
+                    {
+                        _moveCsLabel.text = $"MOVING SHOTS {s.MovingShotPercent:F0}%";
+                        _moveCsLabel.style.color = s.MovingShotPercent > 15f
+                            ? new Color(1f, 0.55f, 0.25f)
+                            : new Color(0.75f, 0.84f, 0.92f);
+                    }
+                }
+            }
+
+            if (_shootingErrorBox != null && _settings.ShowShootingErrorGraph)
+            {
+                bool showGraph = drillManager.ActiveDrill != AimDrillType.Calibration360 && !s.IsTrackingDrill;
+                _shootingErrorBox.style.display = showGraph ? DisplayStyle.Flex : DisplayStyle.None;
+
+                if (showGraph && _renderedErrorVersion != s.ErrorHistoryVersion)
+                {
+                    _renderedErrorVersion = s.ErrorHistoryVersion;
+                    _shootingErrorHeader.text = s.ShotsFired > 0
+                        ? $"SHOOTING ERROR  •  Last: {s.LastShotMovementErrorDeg:F2}° move"
+                        : "SHOOTING ERROR  (Blue=Gun  Orange=Move)";
+
+                    string csStr = s.CounterStrafeSamples > 0 ? $"{s.AvgCounterStrafeMs:F0}ms" : "--";
+                    _shootingErrorStats.text = $"Move Err Shots: {s.MovingShotPercent:F0}%   |   Avg CS: {csStr}";
+
+                    const float maxDegScale = 7.5f;
+                    const float maxPx = 42f;
+                    int count = s.ErrorHistoryCount;
+                    for (int i = 0; i < DrillStats.ErrorHistoryCapacity; i++)
+                    {
+                        int slotFromRight = DrillStats.ErrorHistoryCapacity - count;
+                        if (i < slotFromRight)
+                        {
+                            _errBaseBars[i].style.height = 0;
+                            _errMoveBars[i].style.height = 0;
+                        }
+                        else
+                        {
+                            ShotErrorSample sample = s.GetErrorHistorySample(i - slotFromRight);
+                            float baseH = Mathf.Clamp((sample.BaseSpreadDeg / maxDegScale) * maxPx, 2f, maxPx);
+                            float moveH = Mathf.Clamp((sample.MovementErrorDeg / maxDegScale) * maxPx, 0f, maxPx - baseH);
+                            _errBaseBars[i].style.height = baseH;
+                            _errMoveBars[i].style.height = moveH;
+                        }
+                    }
+                }
+            }
+        }
+
         private void RefreshMenuValues()
         {
             if (_sensField == null || _activeProfile == null || lookController == null || cameraRig == null) return;
@@ -395,6 +552,9 @@ namespace AimLock.UI
             _sensField.value = _settings.Sensitivity.ToString("0.####", CultureInfo.InvariantCulture);
             _dpiField.value = _settings.Dpi.ToString("0", CultureInfo.InvariantCulture);
             _preserveCmToggle.value = _settings.PreserveCm360OnGameSwitch;
+            if (_allowMoveToggle != null) _allowMoveToggle.value = _settings.AllowMovement;
+            if (_showViewmodelToggle != null) _showViewmodelToggle.value = _settings.ShowViewmodel;
+            if (_showErrorGraphToggle != null) _showErrorGraphToggle.value = _settings.ShowShootingErrorGraph;
 
             _deadlockFovSlider.SetEnabled(_activeProfile.Id == "deadlock");
             _deadlockFovSlider.value = (float)_settings.DeadlockHFovDeg;
@@ -523,8 +683,112 @@ namespace AimLock.UI
             SetRadius(_hudTelemetryLabel, 6);
             root.Add(_hudTelemetryLabel);
 
+            // 3B. Valorant-Style Shooting Error Graph (top-right, directly below telemetry)
+            _shootingErrorBox = new VisualElement { name = "hud-shooting-error", pickingMode = PickingMode.Ignore };
+            _shootingErrorBox.style.position = Position.Absolute;
+            _shootingErrorBox.style.top = 74;
+            _shootingErrorBox.style.right = 16;
+            _shootingErrorBox.style.width = 236;
+            _shootingErrorBox.style.backgroundColor = new Color(0.05f, 0.07f, 0.10f, 0.80f);
+            _shootingErrorBox.style.paddingLeft = 10;
+            _shootingErrorBox.style.paddingRight = 10;
+            _shootingErrorBox.style.paddingTop = 6;
+            _shootingErrorBox.style.paddingBottom = 6;
+            SetRadius(_shootingErrorBox, 6);
+            SetBorder(_shootingErrorBox, 1, new Color(1f, 1f, 1f, 0.14f));
+
+            _shootingErrorHeader = MakeBodyLabel("SHOOTING ERROR  (Blue=Gun  Orange=Move)", new Color(0.84f, 0.9f, 0.96f), 10f);
+            _shootingErrorHeader.pickingMode = PickingMode.Ignore;
+            _shootingErrorHeader.style.marginBottom = 4;
+            _shootingErrorBox.Add(_shootingErrorHeader);
+
+            var graphRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            graphRow.style.flexDirection = FlexDirection.Row;
+            graphRow.style.alignItems = Align.FlexEnd;
+            graphRow.style.justifyContent = Justify.SpaceBetween;
+            graphRow.style.height = 44;
+            graphRow.style.backgroundColor = new Color(0.02f, 0.03f, 0.05f, 0.85f);
+            graphRow.style.paddingLeft = 4;
+            graphRow.style.paddingRight = 4;
+            graphRow.style.paddingBottom = 2;
+            SetRadius(graphRow, 4);
+
+            for (int i = 0; i < DrillStats.ErrorHistoryCapacity; i++)
+            {
+                var barCol = new VisualElement { pickingMode = PickingMode.Ignore };
+                barCol.style.width = 10;
+                barCol.style.height = 42;
+                barCol.style.flexDirection = FlexDirection.Column;
+                barCol.style.justifyContent = Justify.FlexEnd;
+
+                var moveSeg = new VisualElement { pickingMode = PickingMode.Ignore };
+                moveSeg.style.width = Length.Percent(100);
+                moveSeg.style.height = 0;
+                moveSeg.style.backgroundColor = new Color(1f, 0.55f, 0.12f, 0.95f);
+
+                var baseSeg = new VisualElement { pickingMode = PickingMode.Ignore };
+                baseSeg.style.width = Length.Percent(100);
+                baseSeg.style.height = 0;
+                baseSeg.style.backgroundColor = new Color(0.22f, 0.72f, 1f, 0.95f);
+
+                barCol.Add(moveSeg);
+                barCol.Add(baseSeg);
+                graphRow.Add(barCol);
+
+                _errMoveBars[i] = moveSeg;
+                _errBaseBars[i] = baseSeg;
+            }
+            _shootingErrorBox.Add(graphRow);
+
+            _shootingErrorStats = MakeBodyLabel("Move Err Shots: 0%   |   Avg CS: --", new Color(0.75f, 0.84f, 0.92f), 10f);
+            _shootingErrorStats.pickingMode = PickingMode.Ignore;
+            _shootingErrorStats.style.marginTop = 4;
+            _shootingErrorBox.Add(_shootingErrorStats);
+            root.Add(_shootingErrorBox);
+
+            // 3C. Live Movement Speed & Counter-Strafe Strip (bottom-center above hints)
+            _movementStrip = new VisualElement { name = "hud-movement-strip", pickingMode = PickingMode.Ignore };
+            _movementStrip.style.position = Position.Absolute;
+            _movementStrip.style.bottom = 44;
+            _movementStrip.style.alignSelf = Align.Center;
+            _movementStrip.style.flexDirection = FlexDirection.Row;
+            _movementStrip.style.alignItems = Align.Center;
+            _movementStrip.style.backgroundColor = new Color(0.05f, 0.07f, 0.10f, 0.80f);
+            _movementStrip.style.paddingLeft = 12;
+            _movementStrip.style.paddingRight = 12;
+            _movementStrip.style.paddingTop = 5;
+            _movementStrip.style.paddingBottom = 5;
+            SetRadius(_movementStrip, 6);
+            SetBorder(_movementStrip, 1, new Color(1f, 1f, 1f, 0.14f));
+
+            _moveStateBadge = MakeHudChip("ACCURATE", new Color(0.28f, 0.95f, 0.52f), 11.5f, FontStyle.Bold);
+            _moveStateBadge.style.minWidth = 118;
+
+            var barBg = new VisualElement { pickingMode = PickingMode.Ignore };
+            barBg.style.width = 110;
+            barBg.style.height = 8;
+            barBg.style.backgroundColor = new Color(0.14f, 0.18f, 0.24f, 1f);
+            barBg.style.marginRight = 10;
+            SetRadius(barBg, 4);
+
+            _speedBarFill = new VisualElement { pickingMode = PickingMode.Ignore };
+            _speedBarFill.style.height = Length.Percent(100);
+            _speedBarFill.style.width = Length.Percent(0);
+            _speedBarFill.style.backgroundColor = new Color(0.28f, 0.95f, 0.52f);
+            SetRadius(_speedBarFill, 4);
+            barBg.Add(_speedBarFill);
+
+            _moveSpeedLabel = MakeHudChip("VANDAL  •  0.00 m/s", new Color(0.85f, 0.9f, 0.96f), 11f, FontStyle.Normal);
+            _moveCsLabel = MakeHudChip("MOVING SHOTS 0%", new Color(0.45f, 0.95f, 1f), 11f, FontStyle.Bold);
+
+            _movementStrip.Add(_moveStateBadge);
+            _movementStrip.Add(barBg);
+            _movementStrip.Add(_moveSpeedLabel);
+            _movementStrip.Add(_moveCsLabel);
+            root.Add(_movementStrip);
+
             // 4. Bottom Keybind Hint
-            var hint = new Label("[TAB / ESC] Settings, Sens, Crosshairs & Drills    |    [R] Restart Drill    |    [F1] 360° Calibration")
+            var hint = new Label("[WASD] Move  [SHIFT] Walk/Dash  [CTRL] Crouch/Slide  [SPACE] Jump   |   [TAB/M] Menu   [R] Restart   [F1] 360° Cal")
             {
                 pickingMode = PickingMode.Ignore
             };
@@ -544,7 +808,7 @@ namespace AimLock.UI
             // 5. Click-to-Lock Banner + clickable Settings button (helpful in Unity Editor when ESC unlocks cursor)
             _clickToLockBanner = new VisualElement();
             _clickToLockBanner.style.position = Position.Absolute;
-            _clickToLockBanner.style.bottom = 52;
+            _clickToLockBanner.style.bottom = 86;
             _clickToLockBanner.style.alignSelf = Align.Center;
             _clickToLockBanner.style.flexDirection = FlexDirection.Row;
             _clickToLockBanner.style.alignItems = Align.Center;
@@ -670,7 +934,7 @@ namespace AimLock.UI
             header.style.alignItems = Align.Center;
             header.style.marginBottom = 14;
 
-            var title = MakeBodyLabel("AIM_LOCK  —  M1 CORE FEEL RANGE", new Color(0f, 0.9f, 1f), 19);
+            var title = MakeBodyLabel("AIM_LOCK  —  M2 MOVEMENT & ACCURACY RANGE", new Color(0f, 0.9f, 1f), 19);
             title.style.unityFontStyleAndWeight = FontStyle.Bold;
 
             var headerBtns = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center } };
@@ -790,6 +1054,27 @@ namespace AimLock.UI
             SetRadius(_sensReadoutLabel, 6);
             col1.Add(_sensReadoutLabel);
 
+            // M2 Movement / Viewmodel / Graph toggles
+            _allowMoveToggle = MakeToggle("Enable WASD Movement & Inaccuracy", _settings.AllowMovement, v =>
+            {
+                _settings.AllowMovement = v;
+                ApplyProfileAndSettings(save: true);
+            });
+            _allowMoveToggle.style.marginTop = 8;
+            _showViewmodelToggle = MakeToggle("Show Gun Viewmodel (Vandal / AK / Carbine)", _settings.ShowViewmodel, v =>
+            {
+                _settings.ShowViewmodel = v;
+                ApplyProfileAndSettings(save: true);
+            });
+            _showErrorGraphToggle = MakeToggle("Show Shooting Error Graph", _settings.ShowShootingErrorGraph, v =>
+            {
+                _settings.ShowShootingErrorGraph = v;
+                ApplyProfileAndSettings(save: true);
+            });
+            col1.Add(_allowMoveToggle);
+            col1.Add(_showViewmodelToggle);
+            col1.Add(_showErrorGraphToggle);
+
             columns.Add(col1);
 
             // --- COLUMN 2: AIM LAB DRILLS ---
@@ -797,25 +1082,27 @@ namespace AimLock.UI
             col2.style.marginLeft = 12;
             _drillButtons.Clear();
 
+            var drillScroll = new ScrollView(ScrollViewMode.Vertical);
+            drillScroll.style.flexGrow = 1;
             foreach (AimDrillType drill in Enum.GetValues(typeof(AimDrillType)))
             {
                 AimDrillType captured = drill;
-                var btn = MakeButton($"{AimDrillMeta.GetDisplayName(drill)}\n", () =>
+                var btn = MakeButton(AimDrillMeta.GetDisplayName(drill), () =>
                 {
                     SelectDrill(captured);
                     SetMenuOpen(false);
                 });
-                btn.text = AimDrillMeta.GetDisplayName(drill);
-                btn.style.marginBottom = 4;
+                btn.style.marginBottom = 3;
                 btn.style.unityTextAlign = TextAnchor.MiddleLeft;
                 _drillButtons[drill] = btn;
-                col2.Add(btn);
+                drillScroll.Add(btn);
 
-                var desc = MakeBodyLabel(AimDrillMeta.GetDescription(drill), new Color(0.62f, 0.7f, 0.8f), 10.5f);
+                var desc = MakeBodyLabel(AimDrillMeta.GetDescription(drill), new Color(0.62f, 0.7f, 0.8f), 10f);
                 desc.style.whiteSpace = WhiteSpace.Normal;
-                desc.style.marginBottom = 9;
-                col2.Add(desc);
+                desc.style.marginBottom = 7;
+                drillScroll.Add(desc);
             }
+            col2.Add(drillScroll);
 
             col2.Add(MakeFieldLabel("Round Timer"));
             var timerRow = new VisualElement { style = { flexDirection = FlexDirection.Row, marginBottom = 10 } };
@@ -994,6 +1281,20 @@ namespace AimLock.UI
             l.style.fontSize = 11.5f;
             l.style.marginBottom = 3;
             return l;
+        }
+
+        private Toggle MakeToggle(string label, bool initial, Action<bool> onChanged)
+        {
+            var t = new Toggle(label) { value = initial };
+            t.style.color = new Color(0.85f, 0.92f, 0.98f);
+            t.style.fontSize = 11.5f;
+            t.style.marginBottom = 4;
+            t.RegisterValueChangedCallback(evt =>
+            {
+                if (_suppressUiEvents) return;
+                onChanged?.Invoke(evt.newValue);
+            });
+            return t;
         }
 
         private static TextField MakeTextField(string initial)

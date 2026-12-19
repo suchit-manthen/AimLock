@@ -19,6 +19,9 @@ namespace AimLock.Core
         [JsonProperty("freeplayMode")] public bool FreeplayMode = false;
         [JsonProperty("targetFrameRate")] public int TargetFrameRate = -1; // -1 = uncapped
         [JsonProperty("audioVolume")] public float AudioVolume = 0.65f;
+        [JsonProperty("allowMovement")] public bool AllowMovement = true;
+        [JsonProperty("showViewmodel")] public bool ShowViewmodel = true;
+        [JsonProperty("showShootingErrorGraph")] public bool ShowShootingErrorGraph = true;
     }
 
     public static class UserSettingsStore

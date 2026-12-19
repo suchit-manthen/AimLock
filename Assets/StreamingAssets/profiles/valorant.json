@@ -1,6 +1,7 @@
 {
   "id": "valorant",
   "displayName": "Valorant",
+  "weaponDisplayName": "Vandal",
   "yawDegPerCount": 0.07,
   "pitchDegPerCount": 0.07,
   "fov": {
@@ -14,14 +15,24 @@
   "defaultSensitivity": 0.4,
   "movementModel": "accel_brake",
   "movementParams": {
-    "runSpeed": 6.75,
-    "walkMultiplier": 0.5,
-    "accel": 60.0,
-    "brakingDecel": 60.0,
-    "counterStrafeBoost": 1.3
+    "runSpeed": 5.4,
+    "walkMultiplier": 0.55,
+    "duckMultiplier": 0.42,
+    "accel": 34.0,
+    "brakingDecel": 28.0,
+    "counterStrafeBoost": 1.32,
+    "jumpVelocityMps": 4.8,
+    "gravityMps2": 15.5
   },
   "accuracy": {
-    "inaccurateAboveFractionOfMaxSpeed": 0.275
+    "inaccurateAboveFractionOfMaxSpeed": 0.275,
+    "standingSpreadDeg": 0.25,
+    "crouchSpreadDeg": 0.18,
+    "walkSpreadDeg": 3.0,
+    "runSpreadDeg": 6.0,
+    "airborneSpreadDeg": 9.0,
+    "movementRampExponent": 1.1,
+    "lockFireDuringDash": false
   },
   "recoilPresentation": {
     "viewPunchFraction": 0.0,
@@ -29,6 +40,7 @@
   },
   "_verify": [
     "movementParams.*",
-    "accuracy.*"
+    "accuracy.walkSpreadDeg (Patch 9.10 = 3.0)",
+    "accuracy.runSpreadDeg (Patch 9.10 = 6.0)"
   ]
 }

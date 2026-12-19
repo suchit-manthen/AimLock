@@ -124,10 +124,12 @@ namespace AimLock.Tests.PlayMode
 
             var crosshair = uiDoc.rootVisualElement.Q("main-crosshair");
             var chTop = uiDoc.rootVisualElement.Q("ch-top");
+            var chDot = uiDoc.rootVisualElement.Q("ch-dot");
             var topBar = uiDoc.rootVisualElement.Q("hud-topbar");
             var menu = uiDoc.rootVisualElement.Q("menu-overlay");
             Assert.IsNotNull(crosshair, "main-crosshair element was not created.");
             Assert.IsNotNull(chTop, "ch-top crosshair line was not created.");
+            Assert.IsNotNull(chDot, "ch-dot crosshair element was not created.");
             Assert.IsNotNull(topBar, "hud-topbar element was not created.");
             Assert.IsNotNull(menu, "menu-overlay element was not created.");
 
@@ -135,11 +137,12 @@ namespace AimLock.Tests.PlayMode
             yield return null;
             yield return null;
 
-            // Initially in gameplay: crosshair & HUD visible with real non-zero layout bounds, menu hidden
+            // Initially in gameplay: active crosshair part (line OR dot, depending on user's saved preset) & HUD visible
             Assert.AreEqual(DisplayStyle.Flex, crosshair.style.display.value);
             Assert.AreEqual(DisplayStyle.None, menu.style.display.value);
-            Assert.Greater(chTop.worldBound.width, 0f, "Crosshair top line must have non-zero rendered width.");
-            Assert.Greater(chTop.worldBound.height, 0f, "Crosshair top line must have non-zero rendered height.");
+            bool hasVisibleCrosshair = (chTop.worldBound.width > 0f && chTop.worldBound.height > 0f)
+                                    || (chDot.worldBound.width > 0f && chDot.worldBound.height > 0f);
+            Assert.IsTrue(hasVisibleCrosshair, "Active crosshair (line or center dot) must have non-zero rendered bounds.");
             Assert.Greater(topBar.worldBound.width, 100f, "Top HUD bar must have non-zero rendered width.");
 
             // Open menu: menu visible with full screen bounds, crosshair hidden
@@ -158,6 +161,28 @@ namespace AimLock.Tests.PlayMode
             Assert.IsFalse(hud.IsMenuOpen);
             Assert.AreEqual(DisplayStyle.None, menu.style.display.value);
             Assert.AreEqual(DisplayStyle.Flex, crosshair.style.display.value);
+
+            // M2 checks: MovementController, WeaponViewmodelRig, Shooting Error Graph, and moving inaccuracy
+            var move = Object.FindFirstObjectByType<MovementController>();
+            var viewmodel = Object.FindFirstObjectByType<WeaponViewmodelRig>();
+            var shooter = Object.FindFirstObjectByType<HitscanShooter>();
+            Assert.IsNotNull(move, "MovementController missing in Range scene.");
+            Assert.IsNotNull(viewmodel, "WeaponViewmodelRig missing in Range scene.");
+            Assert.IsNotNull(shooter, "HitscanShooter missing in Range scene.");
+            Assert.IsNotNull(uiDoc.rootVisualElement.Q("hud-shooting-error"), "Shooting Error Graph missing.");
+            Assert.IsNotNull(uiDoc.rootVisualElement.Q("hud-movement-strip"), "Movement Strip missing.");
+
+            // Simulate full-speed running shot -> must register moving inaccuracy in tactical profile
+            var rig = Object.FindFirstObjectByType<CameraRig>();
+            var profiles = GameProfileRepository.LoadAll();
+            var valProfile = GameProfileRepository.FindById(profiles, "valorant");
+            move.Configure(valProfile);
+            rig.ApplyProfile(valProfile, 90.0);
+            move.SetVelocityForTest(new Vector3(5.4f, 0f, 0f), grounded: true);
+
+            ShotResult movingShot = shooter.FireSingleHitscan();
+            Assert.IsTrue(movingShot.WasMovingInaccurate, "Full-speed running Vandal shot must be flagged moving-inaccurate.");
+            Assert.Greater(movingShot.MovementErrorDeg, 5.0f, "Full-speed running Vandal shot must have >= 5 deg movement error.");
         }
     }
 }

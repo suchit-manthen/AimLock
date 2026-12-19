@@ -19,6 +19,7 @@ namespace AimLock.Scenarios
         [Header("References")]
         [SerializeField] private RawMouseInput rawInput;
         [SerializeField] private LookController lookController;
+        [SerializeField] private MovementController movementController;
         [SerializeField] private CameraRig cameraRig;
         [SerializeField] private HitscanShooter shooter;
         [SerializeField] private Calibration360Controller calibrationController;
@@ -62,6 +63,7 @@ namespace AimLock.Scenarios
         public void WireReferences(
             RawMouseInput input,
             LookController look,
+            MovementController move,
             CameraRig rig,
             HitscanShooter hitscan,
             Calibration360Controller calibration,
@@ -73,6 +75,7 @@ namespace AimLock.Scenarios
         {
             rawInput = input;
             lookController = look;
+            movementController = move;
             cameraRig = rig;
             shooter = hitscan;
             calibrationController = calibration;
@@ -210,7 +213,20 @@ namespace AimLock.Scenarios
                         rng: _rng);
                     break;
 
+                case AimDrillType.StrafeCounterStrafe:
+                    _gridCols = 7;
+                    _gridRows = 1;
+                    _gridSpacingX = 1.25f;
+                    _gridSpacingY = 0f;
+                    _currentTargetScale = Vector3.one * 0.34f;
+                    SpawnInitialGridTargets(_spherePool, 2, TargetShape.Sphere, yOverride: 1.66f);
+                    break;
+
                 case AimDrillType.Calibration360:
+                    if (movementController != null)
+                    {
+                        movementController.ResetPositionAndVelocity();
+                    }
                     if (calibrationController != null)
                     {
                         calibrationController.ResetToLandmark();
@@ -223,6 +239,10 @@ namespace AimLock.Scenarios
 
         public void RestartActiveDrill()
         {
+            if (movementController != null)
+            {
+                movementController.ResetPositionAndVelocity();
+            }
             StartDrill(ActiveDrill, RoundDurationSec, FreeplayMode);
         }
 
@@ -234,8 +254,11 @@ namespace AimLock.Scenarios
             if (_trackingTarget != null) _trackingTarget.Despawn();
         }
 
-        private void SpawnInitialGridTargets(List<AimTarget> pool, int count, TargetShape shape)
+        private float _overrideRowY = -1f;
+
+        private void SpawnInitialGridTargets(List<AimTarget> pool, int count, TargetShape shape, float yOverride = -1f)
         {
+            _overrideRowY = yOverride;
             int spawnCount = Mathf.Min(count, pool.Count);
             for (int i = 0; i < spawnCount; i++)
             {
@@ -271,7 +294,9 @@ namespace AimLock.Scenarios
             int row = cell / _gridCols;
             float x = (col - (_gridCols - 1) * 0.5f) * _gridSpacingX;
             float y = (row - (_gridRows - 1) * 0.5f) * _gridSpacingY;
-            return arenaCenter + new Vector3(x, y, 0f);
+            Vector3 p = arenaCenter + new Vector3(x, y, 0f);
+            if (_overrideRowY > 0f) p.y = _overrideRowY;
+            return p;
         }
 
         private void HandleClickShot(ShotResult result)
@@ -287,10 +312,16 @@ namespace AimLock.Scenarios
                 if (target != null && target.IsAlive && !target.IsTrackingTarget)
                 {
                     double reactionMs = (Time.unscaledTime - target.SpawnTime) * 1000.0;
-                    Stats.RecordClickShot(hit: true, reactionMs: reactionMs);
+                    Stats.RecordClickShot(
+                        hit: true,
+                        reactionMs: reactionMs,
+                        baseSpreadDeg: result.BaseSpreadDeg,
+                        movementErrorDeg: result.MovementErrorDeg,
+                        sampledDeviationDeg: result.SampledDeviationDeg,
+                        wasMovingInaccurate: result.WasMovingInaccurate,
+                        counterStrafeMs: result.CounterStrafeMs);
                     OnTargetHitVisual?.Invoke(true);
 
-                    // Instant Aim Lab respawn on a new non-overlapping cell
                     int oldCell = target.GridCellIndex;
                     _occupiedCells.Remove(oldCell);
                     int nextCell = PickFreeCell(oldCell);
@@ -300,7 +331,14 @@ namespace AimLock.Scenarios
                 }
             }
 
-            Stats.RecordClickShot(hit: false);
+            Stats.RecordClickShot(
+                hit: false,
+                reactionMs: -1.0,
+                baseSpreadDeg: result.BaseSpreadDeg,
+                movementErrorDeg: result.MovementErrorDeg,
+                sampledDeviationDeg: result.SampledDeviationDeg,
+                wasMovingInaccurate: result.WasMovingInaccurate,
+                counterStrafeMs: result.CounterStrafeMs);
             OnTargetHitVisual?.Invoke(false);
         }
 

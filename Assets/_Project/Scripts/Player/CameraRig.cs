@@ -11,6 +11,7 @@ namespace AimLock.Player
     public sealed class CameraRig : MonoBehaviour
     {
         [SerializeField] private LookController lookController;
+        [SerializeField] private MovementController movementController;
         [SerializeField] private Camera mainCamera;
         [SerializeField] private Transform thirdPersonBodyVisual;
         [SerializeField] private LayerMask collisionMask = 1; // Default/World layer
@@ -27,12 +28,18 @@ namespace AimLock.Player
         private int _lastWidth;
         private int _lastHeight;
 
-        public void WireReferences(LookController look, Camera cam, Transform tpVisual, LayerMask worldMask)
+        public void WireReferences(LookController look, MovementController move, Camera cam, Transform tpVisual, LayerMask worldMask)
         {
             lookController = look;
+            movementController = move;
             mainCamera = cam;
             thirdPersonBodyVisual = tpVisual;
             collisionMask = worldMask;
+        }
+
+        public void WireReferences(LookController look, Camera cam, Transform tpVisual, LayerMask worldMask)
+        {
+            WireReferences(look, null, cam, tpVisual, worldMask);
         }
 
         public void ApplyProfile(GameProfile profile, double deadlockUserHFovDeg)
@@ -101,7 +108,9 @@ namespace AimLock.Player
                 return;
             }
 
-            float eyeHeight = ActiveProfile != null ? ActiveProfile.EyeHeightMeters : 1.63f;
+            float eyeHeight = movementController != null
+                ? movementController.CurrentEyeHeightMeters
+                : (ActiveProfile != null ? ActiveProfile.EyeHeightMeters : 1.63f);
             Vector3 eyePivot = transform.position + Vector3.up * eyeHeight;
             Quaternion lookRot = lookController.Orientation;
 
@@ -111,10 +120,13 @@ namespace AimLock.Player
             }
             else
             {
-                // Rotate third-person body smoothly to match horizontal look direction
+                // Rotate and crouch-scale third-person body to match movement state
                 if (thirdPersonBodyVisual != null)
                 {
                     thirdPersonBodyVisual.rotation = lookController.HorizontalOrientation;
+                    bool low = movementController != null && (movementController.CurrentState.IsCrouching || movementController.CurrentState.IsSliding);
+                    Vector3 targetScale = low ? new Vector3(1.05f, 0.72f, 1.05f) : Vector3.one;
+                    thirdPersonBodyVisual.localScale = Vector3.Lerp(thirdPersonBodyVisual.localScale, targetScale, Mathf.Clamp01(Time.unscaledDeltaTime * 16f));
                 }
 
                 Vector3 offset = ActiveProfile.ShoulderOffset;

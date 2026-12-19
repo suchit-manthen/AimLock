@@ -15,8 +15,11 @@ using UnityEngine.UIElements;
 namespace AimLock.Tools
 {
     /// <summary>
-    /// Builds the complete, ready-to-play M1 Range scene (Aim Lab-inspired matte greybox arena,
-    /// FP/TP PlayerRig, Calibration360 laser line, pooled target manager, and UI Toolkit HUD).
+    /// Builds the complete, ready-to-play Range scene (M1 + M2):
+    /// - Aim Lab-inspired matte greybox arena + Calibration360 laser line
+    /// - PlayerRig with RawMouseInput, LookController, 128Hz MovementController, FP/TP CameraRig
+    /// - Stylized FP Vandal (Valorant), FP AK-47 (CS2), and TP Carbine (Deadlock) viewmodels + BulletTracerPool
+    /// - Pooled RangeDrillManager + UI Toolkit HUD with Crosshairs, Movement Strip, and Shooting Error Graph
     /// </summary>
     public static class RangeSceneBuilder
     {
@@ -27,7 +30,7 @@ namespace AimLock.Tools
         private const int TargetLayerIndex = 6;
         private const string TargetLayerName = "Target";
 
-        [MenuItem("AimLock/Setup/Build M1 Range Scene")]
+        [MenuItem("AimLock/Setup/Build M2 Range Scene")]
         public static void BuildRangeScene()
         {
             EnsureFolder("Assets/_Project/Scenes");
@@ -36,7 +39,7 @@ namespace AimLock.Tools
 
             EnsureTargetLayer();
 
-            // Generate crisp 1m greybox grid texture & URP materials
+            // Arena & target materials
             Texture2D gridTex = CreateOrLoadGridTexture(MaterialsDir + "/GreyboxGrid.png");
             Material floorMat = CreateOrUpdateUrpMat(MaterialsDir + "/Mat_ArenaFloor.mat", new Color(0.14f, 0.16f, 0.20f), gridTex, new Vector2(15f, 15f), 0.12f);
             Material wallMat = CreateOrUpdateUrpMat(MaterialsDir + "/Mat_ArenaWall.mat", new Color(0.19f, 0.22f, 0.27f), gridTex, new Vector2(12f, 4f), 0.08f);
@@ -45,26 +48,33 @@ namespace AimLock.Tools
             Material trackMat = CreateOrUpdateUrpMat(MaterialsDir + "/Mat_TargetTracking.mat", new Color(1.0f, 0.52f, 0.08f), null, Vector2.one, 0.25f, emissive: new Color(0.4f, 0.18f, 0.02f));
             Material highlightMat = CreateOrUpdateUrpMat(MaterialsDir + "/Mat_TargetHighlight.mat", new Color(0.95f, 1.0f, 0.55f), null, Vector2.one, 0.15f, emissive: new Color(0.55f, 0.6f, 0.2f));
             Material calLineMat = CreateOrUpdateUrpMat(MaterialsDir + "/Mat_CalibrationLine.mat", new Color(0.05f, 1.0f, 0.42f), null, Vector2.one, 0.1f, emissive: new Color(0.05f, 0.85f, 0.35f));
+
+            // Player & weapon materials
             Material playerBodyMat = CreateOrUpdateUrpMat(MaterialsDir + "/Mat_DeadlockProxyBody.mat", new Color(0.22f, 0.26f, 0.32f), null, Vector2.one, 0.2f);
             Material playerHeadMat = CreateOrUpdateUrpMat(MaterialsDir + "/Mat_DeadlockProxyHead.mat", new Color(0.10f, 0.72f, 0.86f), null, Vector2.one, 0.3f);
+            Material gunDarkMat = CreateOrUpdateUrpMat(MaterialsDir + "/Mat_GunDarkMetal.mat", new Color(0.13f, 0.14f, 0.17f), null, Vector2.one, 0.45f);
+            Material gunSteelMat = CreateOrUpdateUrpMat(MaterialsDir + "/Mat_GunSteel.mat", new Color(0.26f, 0.28f, 0.32f), null, Vector2.one, 0.55f);
+            Material vandalCrimsonMat = CreateOrUpdateUrpMat(MaterialsDir + "/Mat_VandalCrimson.mat", new Color(0.56f, 0.12f, 0.15f), null, Vector2.one, 0.4f);
+            Material akWoodMat = CreateOrUpdateUrpMat(MaterialsDir + "/Mat_AkWood.mat", new Color(0.46f, 0.25f, 0.12f), null, Vector2.one, 0.28f);
+            Material dlBrassMat = CreateOrUpdateUrpMat(MaterialsDir + "/Mat_DeadlockBrass.mat", new Color(0.72f, 0.55f, 0.24f), null, Vector2.one, 0.55f);
+            Material flashOrangeMat = CreateOrUpdateUrpMat(MaterialsDir + "/Mat_MuzzleFlashOrange.mat", new Color(1f, 0.55f, 0.15f), null, Vector2.one, 0.1f, emissive: new Color(1.8f, 0.75f, 0.18f));
+            Material flashCyanMat = CreateOrUpdateUrpMat(MaterialsDir + "/Mat_MuzzleFlashCyan.mat", new Color(0.2f, 0.92f, 1f), null, Vector2.one, 0.1f, emissive: new Color(0.3f, 1.4f, 1.7f));
 
             PanelSettings panelSettings = CreateOrLoadPanelSettings();
 
-            // Create clean Range scene
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
-            // Ambient lighting (crisp, shadow-free readability like Aim Lab)
+            // Crisp, shadow-free readability
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.38f, 0.43f, 0.50f);
-            RenderSettings.ambientEquatorColor = new Color(0.25f, 0.28f, 0.34f);
-            RenderSettings.ambientGroundColor = new Color(0.14f, 0.16f, 0.20f);
+            RenderSettings.ambientSkyColor = new Color(0.42f, 0.47f, 0.54f);
+            RenderSettings.ambientEquatorColor = new Color(0.28f, 0.31f, 0.37f);
+            RenderSettings.ambientGroundColor = new Color(0.16f, 0.18f, 0.22f);
 
-            // Key Directional Light
             var lightGo = new GameObject("Directional Light");
             var dirLight = lightGo.AddComponent<Light>();
             dirLight.type = LightType.Directional;
             dirLight.color = new Color(0.96f, 0.98f, 1.0f);
-            dirLight.intensity = 1.15f;
+            dirLight.intensity = 1.2f;
             dirLight.shadows = LightShadows.None;
             lightGo.transform.rotation = Quaternion.Euler(48f, -25f, 0f);
 
@@ -77,7 +87,7 @@ namespace AimLock.Tools
             CreateBox("RightWall", arenaRoot.transform, new Vector3(13.5f, 4.5f, 2.5f), new Vector3(0.5f, 9f, 24.5f), wallMat);
             CreateBox("Ceiling", arenaRoot.transform, new Vector3(0f, 9.25f, 2.5f), new Vector3(28f, 0.5f, 24.5f), accentTrimMat);
 
-            // Subtle shooting-lane frame on front wall so player always has spatial reference
+            // Shooting lane frame on front wall
             CreateBox("LaneFrame_Top", arenaRoot.transform, new Vector3(0f, 4.8f, 14.15f), new Vector3(9.6f, 0.18f, 0.2f), accentTrimMat);
             CreateBox("LaneFrame_Bottom", arenaRoot.transform, new Vector3(0f, 0.35f, 14.15f), new Vector3(9.6f, 0.18f, 0.2f), accentTrimMat);
             CreateBox("LaneFrame_Left", arenaRoot.transform, new Vector3(-4.75f, 2.58f, 14.15f), new Vector3(0.18f, 4.6f, 0.2f), accentTrimMat);
@@ -88,45 +98,73 @@ namespace AimLock.Tools
             Object.DestroyImmediate(calLine.GetComponent<Collider>());
             calLine.SetActive(false);
 
-            // --- PLAYER RIG (FP for Valorant/CS2, TP Shoulder for Deadlock) ---
+            // --- PLAYER RIG ---
             var playerRoot = new GameObject("PlayerRig");
             playerRoot.transform.position = Vector3.zero;
 
             var camGo = new GameObject("Main Camera");
             camGo.tag = "MainCamera";
             camGo.transform.SetParent(playerRoot.transform, false);
-            camGo.transform.localPosition = new Vector3(0f, 1.63f, 0f);
+            camGo.transform.localPosition = new Vector3(0f, 1.65f, 0f);
             var cam = camGo.AddComponent<Camera>();
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.08f, 0.10f, 0.13f);
-            cam.nearClipPlane = 0.05f;
+            cam.nearClipPlane = 0.03f;
             cam.farClipPlane = 250f;
             cam.fieldOfView = 70.5328f;
             camGo.AddComponent<AudioListener>();
 
-            // Stylized Third-Person Proxy (visible ONLY when Deadlock profile is active)
+            // --- FIRST-PERSON VIEWMODEL SOCKET (Valorant Vandal + CS2 AK-47) ---
+            var fpSocket = new GameObject("FP_WeaponSocket");
+            fpSocket.transform.SetParent(camGo.transform, false);
+            fpSocket.transform.localPosition = new Vector3(0.24f, -0.22f, 0.44f);
+            fpSocket.transform.localRotation = Quaternion.Euler(0f, -2.5f, 0f);
+
+            var (vandalRoot, valMuzzle, valFlash) = BuildVandalViewmodel(fpSocket.transform, gunDarkMat, gunSteelMat, vandalCrimsonMat, flashOrangeMat);
+            var (akRoot, akMuzzle, akFlash) = BuildAk47Viewmodel(fpSocket.transform, gunDarkMat, gunSteelMat, akWoodMat, flashOrangeMat);
+            akRoot.SetActive(false);
+
+            // --- THIRD-PERSON BODY + DEADLOCK CARBINE ---
             var tpVisual = new GameObject("ThirdPersonBody_Deadlock");
             tpVisual.transform.SetParent(playerRoot.transform, false);
-            var torso = CreatePrimitiveNoCollider("Torso", PrimitiveType.Capsule, tpVisual.transform, new Vector3(0f, 0.92f, 0f), new Vector3(0.46f, 0.62f, 0.34f), playerBodyMat);
+            CreatePrimitiveNoCollider("Torso", PrimitiveType.Capsule, tpVisual.transform, new Vector3(0f, 0.92f, 0f), new Vector3(0.46f, 0.62f, 0.34f), playerBodyMat);
             CreatePrimitiveNoCollider("Shoulders", PrimitiveType.Cube, tpVisual.transform, new Vector3(0f, 1.32f, 0f), new Vector3(0.62f, 0.18f, 0.28f), playerBodyMat);
             CreatePrimitiveNoCollider("Head", PrimitiveType.Sphere, tpVisual.transform, new Vector3(0f, 1.66f, 0f), new Vector3(0.24f, 0.26f, 0.24f), playerHeadMat);
-            // Weapon-hand indicator on right side so shoulder perspective feels unmistakably Deadlock-like
-            CreatePrimitiveNoCollider("RightArmBarrel", PrimitiveType.Cube, tpVisual.transform, new Vector3(0.32f, 1.24f, 0.28f), new Vector3(0.09f, 0.09f, 0.48f), playerHeadMat);
-            _ = torso;
+            CreatePrimitiveNoCollider("CoatTail", PrimitiveType.Cube, tpVisual.transform, new Vector3(0f, 0.58f, -0.05f), new Vector3(0.42f, 0.44f, 0.22f), accentTrimMat);
+
+            var tpWeaponRoot = new GameObject("TP_DeadlockWeaponRoot");
+            tpWeaponRoot.transform.SetParent(tpVisual.transform, false);
+            tpWeaponRoot.transform.localPosition = new Vector3(0.32f, 1.24f, 0.24f);
+            var (dlGunRoot, dlMuzzle, dlFlash) = BuildDeadlockCarbine(tpWeaponRoot.transform, gunDarkMat, dlBrassMat, flashCyanMat);
             tpVisual.SetActive(false);
 
+            // Core player components
             var rawInput = playerRoot.AddComponent<RawMouseInput>();
             var lookController = playerRoot.AddComponent<LookController>();
             lookController.SetRawInput(rawInput);
 
+            var movementController = playerRoot.AddComponent<MovementController>();
+            movementController.WireReferences(rawInput, lookController);
+
             var cameraRig = playerRoot.AddComponent<CameraRig>();
-            LayerMask worldMask = 1 << 0; // Default layer
+            LayerMask worldMask = 1 << 0;
             LayerMask targetMask = 1 << TargetLayerIndex;
-            cameraRig.WireReferences(lookController, cam, tpVisual.transform, worldMask);
+            cameraRig.WireReferences(lookController, movementController, cam, tpVisual.transform, worldMask);
+
+            var weaponRig = playerRoot.AddComponent<WeaponViewmodelRig>();
+            weaponRig.WireReferences(
+                cameraRig, movementController,
+                fpSocket.transform, tpWeaponRoot.transform,
+                vandalRoot, valMuzzle, valFlash,
+                akRoot, akMuzzle, akFlash,
+                dlGunRoot, dlMuzzle, dlFlash);
+
+            var tracerPoolGo = new GameObject("BulletTracerPool");
+            var tracerPool = tracerPoolGo.AddComponent<BulletTracerPool>();
 
             var hitAudio = playerRoot.AddComponent<ProceduralHitAudio>();
             var shooter = playerRoot.AddComponent<HitscanShooter>();
-            shooter.WireReferences(rawInput, cameraRig, hitAudio, targetMask, worldMask);
+            shooter.WireReferences(rawInput, cameraRig, movementController, weaponRig, tracerPool, hitAudio, targetMask, worldMask);
 
             var calController = playerRoot.AddComponent<Calibration360Controller>();
             calController.SetLookController(lookController);
@@ -137,6 +175,7 @@ namespace AimLock.Tools
             drillManager.WireReferences(
                 rawInput,
                 lookController,
+                movementController,
                 cameraRig,
                 shooter,
                 calController,
@@ -154,18 +193,25 @@ namespace AimLock.Tools
             uiDocSo.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(uiDoc);
 
-            // Ensure UI Toolkit receives New Input System clicks reliably in both Editor and Standalone
-            var panelInput = uiGo.AddComponent<PanelInputConfiguration>();
-            _ = panelInput;
+            uiGo.AddComponent<PanelInputConfiguration>();
 
             var hudController = uiGo.AddComponent<RangeHudController>();
-            hudController.WireReferences(uiDoc, panelSettings, rawInput, lookController, cameraRig, shooter, calController, drillManager);
+            hudController.WireReferences(
+                uiDoc,
+                panelSettings,
+                rawInput,
+                lookController,
+                movementController,
+                cameraRig,
+                weaponRig,
+                shooter,
+                calController,
+                drillManager);
             EditorUtility.SetDirty(hudController);
 
             AssetDatabase.SaveAssets();
             EditorSceneManager.SaveScene(scene, RangeScenePath);
 
-            // Put Range.unity first in Build Settings so pressing Play or building launches straight into M1 Range
             EditorBuildSettings.scenes = new[]
             {
                 new EditorBuildSettingsScene(RangeScenePath, true),
@@ -174,7 +220,107 @@ namespace AimLock.Tools
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
-            Debug.Log("[RangeSceneBuilder] Built M1 Range scene cleanly at " + RangeScenePath);
+            Debug.Log("[RangeSceneBuilder] Built M2 Range scene cleanly at " + RangeScenePath);
+        }
+
+        /// <summary>
+        /// Stylized Valorant Vandal silhouette (dark receiver, crimson accent shroud, barrel, slanted mag, iron rail).
+        /// </summary>
+        private static (GameObject root, Transform muzzle, GameObject flash) BuildVandalViewmodel(
+            Transform parent, Material darkMat, Material steelMat, Material crimsonMat, Material flashMat)
+        {
+            var root = new GameObject("VM_Valorant_Vandal");
+            root.transform.SetParent(parent, false);
+
+            // Main receiver & rear stock
+            CreatePrimitiveNoCollider("Receiver", PrimitiveType.Cube, root.transform, new Vector3(0f, 0f, -0.02f), new Vector3(0.068f, 0.088f, 0.36f), darkMat);
+            CreatePrimitiveNoCollider("CrimsonShroud", PrimitiveType.Cube, root.transform, new Vector3(0f, 0.015f, 0.05f), new Vector3(0.074f, 0.048f, 0.24f), crimsonMat);
+            CreatePrimitiveNoCollider("TopRail", PrimitiveType.Cube, root.transform, new Vector3(0f, 0.052f, 0.02f), new Vector3(0.036f, 0.018f, 0.32f), steelMat);
+            CreatePrimitiveNoCollider("FrontSight", PrimitiveType.Cube, root.transform, new Vector3(0f, 0.068f, 0.24f), new Vector3(0.016f, 0.032f, 0.02f), darkMat);
+
+            // Long barrel + muzzle brake
+            var barrel = CreatePrimitiveNoCollider("Barrel", PrimitiveType.Cylinder, root.transform, new Vector3(0f, 0.015f, 0.30f), new Vector3(0.028f, 0.18f, 0.028f), steelMat);
+            barrel.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            CreatePrimitiveNoCollider("MuzzleBrake", PrimitiveType.Cube, root.transform, new Vector3(0f, 0.015f, 0.48f), new Vector3(0.038f, 0.042f, 0.075f), darkMat);
+
+            // Slanted magazine & grip
+            var mag = CreatePrimitiveNoCollider("Magazine", PrimitiveType.Cube, root.transform, new Vector3(0f, -0.105f, 0.06f), new Vector3(0.038f, 0.16f, 0.065f), crimsonMat);
+            mag.transform.localRotation = Quaternion.Euler(14f, 0f, 0f);
+            var grip = CreatePrimitiveNoCollider("Grip", PrimitiveType.Cube, root.transform, new Vector3(0f, -0.085f, -0.13f), new Vector3(0.042f, 0.11f, 0.052f), darkMat);
+            grip.transform.localRotation = Quaternion.Euler(-18f, 0f, 0f);
+
+            var muzzleGo = new GameObject("MuzzlePoint");
+            muzzleGo.transform.SetParent(root.transform, false);
+            muzzleGo.transform.localPosition = new Vector3(0f, 0.015f, 0.53f);
+
+            var flash = CreatePrimitiveNoCollider("MuzzleFlash", PrimitiveType.Sphere, muzzleGo.transform, Vector3.zero, new Vector3(0.09f, 0.09f, 0.16f), flashMat);
+            flash.SetActive(false);
+
+            return (root, muzzleGo.transform, flash);
+        }
+
+        /// <summary>
+        /// Stylized CS2 AK-47 silhouette (dark steel receiver, warm wood handguard, iconic curved banana magazine, gas tube).
+        /// </summary>
+        private static (GameObject root, Transform muzzle, GameObject flash) BuildAk47Viewmodel(
+            Transform parent, Material darkMat, Material steelMat, Material woodMat, Material flashMat)
+        {
+            var root = new GameObject("VM_CS2_AK47");
+            root.transform.SetParent(parent, false);
+
+            // Steel receiver & dust cover
+            CreatePrimitiveNoCollider("Receiver", PrimitiveType.Cube, root.transform, new Vector3(0f, 0f, -0.04f), new Vector3(0.062f, 0.082f, 0.30f), darkMat);
+            CreatePrimitiveNoCollider("DustCover", PrimitiveType.Cube, root.transform, new Vector3(0f, 0.046f, -0.05f), new Vector3(0.052f, 0.022f, 0.24f), steelMat);
+
+            // Iconic wood handguard & rear stock start
+            CreatePrimitiveNoCollider("WoodHandguard", PrimitiveType.Cube, root.transform, new Vector3(0f, 0.008f, 0.20f), new Vector3(0.060f, 0.064f, 0.22f), woodMat);
+            CreatePrimitiveNoCollider("WoodStockStart", PrimitiveType.Cube, root.transform, new Vector3(0f, -0.02f, -0.26f), new Vector3(0.054f, 0.086f, 0.18f), woodMat);
+
+            // Gas tube, barrel & front sight post
+            var gasTube = CreatePrimitiveNoCollider("GasTube", PrimitiveType.Cylinder, root.transform, new Vector3(0f, 0.042f, 0.26f), new Vector3(0.024f, 0.12f, 0.024f), steelMat);
+            gasTube.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            var barrel = CreatePrimitiveNoCollider("Barrel", PrimitiveType.Cylinder, root.transform, new Vector3(0f, 0.012f, 0.38f), new Vector3(0.024f, 0.17f, 0.024f), darkMat);
+            barrel.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            CreatePrimitiveNoCollider("FrontSightPost", PrimitiveType.Cube, root.transform, new Vector3(0f, 0.055f, 0.47f), new Vector3(0.014f, 0.065f, 0.022f), darkMat);
+
+            // Iconic curved banana magazine (2 angled segments)
+            var magTop = CreatePrimitiveNoCollider("MagTop", PrimitiveType.Cube, root.transform, new Vector3(0f, -0.085f, 0.055f), new Vector3(0.036f, 0.11f, 0.064f), darkMat);
+            magTop.transform.localRotation = Quaternion.Euler(15f, 0f, 0f);
+            var magBot = CreatePrimitiveNoCollider("MagBot", PrimitiveType.Cube, root.transform, new Vector3(0f, -0.175f, 0.095f), new Vector3(0.034f, 0.11f, 0.060f), darkMat);
+            magBot.transform.localRotation = Quaternion.Euler(30f, 0f, 0f);
+
+            var muzzleGo = new GameObject("MuzzlePoint");
+            muzzleGo.transform.SetParent(root.transform, false);
+            muzzleGo.transform.localPosition = new Vector3(0f, 0.012f, 0.56f);
+
+            var flash = CreatePrimitiveNoCollider("MuzzleFlash", PrimitiveType.Sphere, muzzleGo.transform, Vector3.zero, new Vector3(0.10f, 0.10f, 0.17f), flashMat);
+            flash.SetActive(false);
+
+            return (root, muzzleGo.transform, flash);
+        }
+
+        /// <summary>
+        /// Stylized Deadlock third-person brass & gunmetal carbine held on the character's right arm.
+        /// </summary>
+        private static (GameObject root, Transform muzzle, GameObject flash) BuildDeadlockCarbine(
+            Transform parent, Material darkMat, Material brassMat, Material flashMat)
+        {
+            var root = new GameObject("TP_Deadlock_Carbine");
+            root.transform.SetParent(parent, false);
+
+            CreatePrimitiveNoCollider("Receiver", PrimitiveType.Cube, root.transform, new Vector3(0f, 0f, 0.08f), new Vector3(0.09f, 0.10f, 0.42f), darkMat);
+            CreatePrimitiveNoCollider("BrassShroud", PrimitiveType.Cube, root.transform, new Vector3(0f, 0.02f, 0.22f), new Vector3(0.10f, 0.055f, 0.24f), brassMat);
+            var barrel = CreatePrimitiveNoCollider("Barrel", PrimitiveType.Cylinder, root.transform, new Vector3(0f, 0.01f, 0.42f), new Vector3(0.042f, 0.18f, 0.042f), brassMat);
+            barrel.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+
+            var muzzleGo = new GameObject("MuzzlePoint");
+            muzzleGo.transform.SetParent(root.transform, false);
+            muzzleGo.transform.localPosition = new Vector3(0f, 0.01f, 0.62f);
+
+            var flash = CreatePrimitiveNoCollider("MuzzleFlash", PrimitiveType.Sphere, muzzleGo.transform, Vector3.zero, new Vector3(0.13f, 0.13f, 0.20f), flashMat);
+            flash.SetActive(false);
+
+            return (root, muzzleGo.transform, flash);
         }
 
         private static void EnsureTargetLayer()
@@ -205,7 +351,6 @@ namespace AimLock.Tools
                 ps.match = 0.5f;
                 ps.sortingOrder = 10;
 
-                // Attach Unity's default runtime theme if available
                 string[] themeGuids = AssetDatabase.FindAssets("UnityDefaultRuntimeTheme t:ThemeStyleSheet");
                 if (themeGuids.Length > 0)
                 {
@@ -340,12 +485,12 @@ namespace AimLock.Tools
             }
         }
 
-        [MenuItem("AimLock/Build/Build Windows x64 (M1 Range)")]
+        [MenuItem("AimLock/Build/Build Windows x64 (M2 Range)")]
         public static void BuildWindowsPlayer()
         {
             BuildRangeScene();
 
-            string buildDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Builds", "AimLock_M1"));
+            string buildDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Builds", "AimLock_M2"));
             Directory.CreateDirectory(buildDir);
             string exePath = Path.Combine(buildDir, "AIM_LOCK.exe");
 
@@ -363,7 +508,7 @@ namespace AimLock.Tools
                 throw new System.Exception($"Windows build failed: {report.summary.result} (errors: {report.summary.totalErrors})");
             }
 
-            Debug.Log($"[RangeSceneBuilder] Windows x64 build succeeded: {exePath} ({report.summary.totalSize / (1024 * 1024)} MB)");
+            Debug.Log($"[RangeSceneBuilder] Windows x64 M2 build succeeded: {exePath} ({report.summary.totalSize / (1024 * 1024)} MB)");
         }
     }
 }

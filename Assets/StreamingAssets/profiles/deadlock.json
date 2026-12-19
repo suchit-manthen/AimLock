@@ -1,6 +1,7 @@
 {
   "id": "deadlock",
   "displayName": "Deadlock",
+  "weaponDisplayName": "Carbine",
   "yawDegPerCount": 0.044,
   "pitchDegPerCount": 0.044,
   "fov": {
@@ -11,7 +12,7 @@
   },
   "cameraMode": "shoulder",
   "eyeHeightUnits": 64,
-  "crouchEyeHeightUnits": 46,
+  "crouchEyeHeightUnits": 40,
   "shoulderOffsetMeters": {
     "x": 0.62,
     "y": 0.25,
@@ -20,10 +21,36 @@
   "unitToMeters": 0.0254,
   "defaultSensitivity": 0.64,
   "movementModel": "deadlock_kinematic",
+  "movementParams": {
+    "runSpeed": 6.8,
+    "walkMultiplier": 0.65,
+    "duckMultiplier": 0.55,
+    "accel": 42.0,
+    "brakingDecel": 34.0,
+    "dashSpeed": 14.5,
+    "dashDurationSec": 0.22,
+    "dashCooldownSec": 1.2,
+    "slideInitialBoost": 1.15,
+    "slideDecel": 6.5,
+    "jumpVelocityMps": 5.6,
+    "gravityMps2": 16.5
+  },
+  "accuracy": {
+    "inaccurateAboveFractionOfMaxSpeed": 0.95,
+    "standingSpreadDeg": 0.15,
+    "crouchSpreadDeg": 0.12,
+    "walkSpreadDeg": 0.30,
+    "runSpreadDeg": 0.45,
+    "slideSpreadDeg": 0.25,
+    "airborneSpreadDeg": 1.2,
+    "movementRampExponent": 1.0,
+    "lockFireDuringDash": true
+  },
   "_verify": [
     "yaw",
     "fov default/range",
     "shoulderOffsetMeters",
-    "movement"
+    "movementParams.*",
+    "accuracy.*"
   ]
 }

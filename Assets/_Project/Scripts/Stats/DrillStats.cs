@@ -2,17 +2,63 @@ using UnityEngine;
 
 namespace AimLock.Stats
 {
+    public readonly struct ShotErrorSample
+    {
+        public readonly float BaseSpreadDeg;
+        public readonly float MovementErrorDeg;
+        public readonly float SampledDeviationDeg;
+        public readonly bool WasMovingInaccurate;
+        public readonly bool HitTarget;
+        public readonly double CounterStrafeMs;
+
+        public ShotErrorSample(
+            float baseSpreadDeg,
+            float movementErrorDeg,
+            float sampledDeviationDeg,
+            bool wasMovingInaccurate,
+            bool hitTarget,
+            double counterStrafeMs)
+        {
+            BaseSpreadDeg = baseSpreadDeg;
+            MovementErrorDeg = movementErrorDeg;
+            SampledDeviationDeg = sampledDeviationDeg;
+            WasMovingInaccurate = wasMovingInaccurate;
+            HitTarget = hitTarget;
+            CounterStrafeMs = counterStrafeMs;
+        }
+    }
+
     /// <summary>
-    /// Live and end-of-round metrics for M1 Range drills (click-timing and tracking).
+    /// Live and end-of-round metrics for M1/M2 drills: accuracy, reaction, tracking,
+    /// moving-shot error rate, counter-strafe ms, and a 16-shot Valorant-style Shooting Error history.
     /// </summary>
     public sealed class DrillStats
     {
+        public const int ErrorHistoryCapacity = 16;
+
         public int ShotsFired { get; private set; }
         public int ShotsHit { get; private set; }
         public int TargetsDestroyed { get; private set; }
         public double TotalReactionMs { get; private set; }
         public int ReactionSamples { get; private set; }
 
+        // M2 Movement & Counter-Strafe metrics
+        public int MovingInaccurateShots { get; private set; }
+        public int AccurateStopShots { get; private set; }
+        public int CounterStrafeSamples { get; private set; }
+        public double TotalCounterStrafeMs { get; private set; }
+        public double BestCounterStrafeMs { get; private set; }
+        public double LastCounterStrafeMs { get; private set; } = -1.0;
+        public float LastShotBaseSpreadDeg { get; private set; }
+        public float LastShotMovementErrorDeg { get; private set; }
+        public bool LastShotWasMoving { get; private set; }
+
+        private readonly ShotErrorSample[] _errorHistory = new ShotErrorSample[ErrorHistoryCapacity];
+        private int _errorWriteIndex;
+        public int ErrorHistoryCount { get; private set; }
+        public int ErrorHistoryVersion { get; private set; }
+
+        // Tracking metrics
         public int TrackingFramesTotal { get; private set; }
         public int TrackingFramesOnTarget { get; private set; }
         public float TrackingScoreAccumulator { get; private set; }
@@ -31,10 +77,21 @@ namespace AimLock.Stats
         private int _fpsSampleCount;
 
         public float AccuracyPercent => ShotsFired > 0 ? (ShotsHit * 100f) / ShotsFired : 100f;
+        public float MovingShotPercent => ShotsFired > 0 ? (MovingInaccurateShots * 100f) / ShotsFired : 0f;
+        public float AccurateStopPercent => ShotsFired > 0 ? (AccurateStopShots * 100f) / ShotsFired : 100f;
+        public double AvgCounterStrafeMs => CounterStrafeSamples > 0 ? TotalCounterStrafeMs / CounterStrafeSamples : 0.0;
         public float TrackingPercent => TrackingFramesTotal > 0 ? (TrackingFramesOnTarget * 100f) / TrackingFramesTotal : 0f;
         public double AverageReactionMs => ReactionSamples > 0 ? TotalReactionMs / ReactionSamples : 0.0;
         public float KillsPerSecond => ElapsedSec > 0.01f ? TargetsDestroyed / ElapsedSec : 0f;
         public float RemainingSec => IsFreeplay ? 0f : Mathf.Max(0f, DurationSec - ElapsedSec);
+
+        public ShotErrorSample GetErrorHistorySample(int chronologicalIndex)
+        {
+            if (ErrorHistoryCount <= 0) return default;
+            int start = ErrorHistoryCount < ErrorHistoryCapacity ? 0 : _errorWriteIndex;
+            int idx = (start + chronologicalIndex) % ErrorHistoryCapacity;
+            return _errorHistory[idx];
+        }
 
         public void Reset(float durationSec, bool freeplay, bool isTrackingDrill)
         {
@@ -43,6 +100,20 @@ namespace AimLock.Stats
             TargetsDestroyed = 0;
             TotalReactionMs = 0.0;
             ReactionSamples = 0;
+
+            MovingInaccurateShots = 0;
+            AccurateStopShots = 0;
+            CounterStrafeSamples = 0;
+            TotalCounterStrafeMs = 0.0;
+            BestCounterStrafeMs = 0.0;
+            LastCounterStrafeMs = -1.0;
+            LastShotBaseSpreadDeg = 0f;
+            LastShotMovementErrorDeg = 0f;
+            LastShotWasMoving = false;
+            _errorWriteIndex = 0;
+            ErrorHistoryCount = 0;
+            ErrorHistoryVersion++;
+
             TrackingFramesTotal = 0;
             TrackingFramesOnTarget = 0;
             TrackingScoreAccumulator = 0f;
@@ -82,16 +153,54 @@ namespace AimLock.Stats
             }
         }
 
-        public void RecordClickShot(bool hit, double reactionMs = -1.0)
+        public void RecordClickShot(
+            bool hit,
+            double reactionMs = -1.0,
+            float baseSpreadDeg = 0f,
+            float movementErrorDeg = 0f,
+            float sampledDeviationDeg = 0f,
+            bool wasMovingInaccurate = false,
+            double counterStrafeMs = -1.0)
         {
             if (IsRoundComplete) return;
 
             ShotsFired++;
+            LastShotBaseSpreadDeg = baseSpreadDeg;
+            LastShotMovementErrorDeg = movementErrorDeg;
+            LastShotWasMoving = wasMovingInaccurate;
+
+            if (wasMovingInaccurate)
+            {
+                MovingInaccurateShots++;
+            }
+            else
+            {
+                AccurateStopShots++;
+            }
+
+            if (counterStrafeMs >= 0.0)
+            {
+                CounterStrafeSamples++;
+                TotalCounterStrafeMs += counterStrafeMs;
+                LastCounterStrafeMs = counterStrafeMs;
+                if (BestCounterStrafeMs <= 0.0 || counterStrafeMs < BestCounterStrafeMs)
+                {
+                    BestCounterStrafeMs = counterStrafeMs;
+                }
+            }
+
+            _errorHistory[_errorWriteIndex] = new ShotErrorSample(
+                baseSpreadDeg, movementErrorDeg, sampledDeviationDeg, wasMovingInaccurate, hit, counterStrafeMs);
+            _errorWriteIndex = (_errorWriteIndex + 1) % ErrorHistoryCapacity;
+            if (ErrorHistoryCount < ErrorHistoryCapacity) ErrorHistoryCount++;
+            ErrorHistoryVersion++;
+
             if (hit)
             {
                 ShotsHit++;
                 TargetsDestroyed++;
-                Score += 100;
+                int bonus = (!wasMovingInaccurate && counterStrafeMs >= 0.0) ? 25 : 0;
+                Score += 100 + bonus;
                 if (reactionMs >= 0.0)
                 {
                     TotalReactionMs += reactionMs;
