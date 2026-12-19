@@ -11,7 +11,8 @@
     "AimLock.Bots",
     "AimLock.Scenarios",
     "AimLock.Maps",
-    "AimLock.Stats"
+    "AimLock.Stats",
+    "AimLock.UI"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

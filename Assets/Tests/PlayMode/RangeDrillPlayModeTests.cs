@@ -1,0 +1,163 @@
+using System.Collections;
+using AimLock.Bots;
+using AimLock.Core;
+using AimLock.Input;
+using AimLock.Player;
+using AimLock.UI;
+using AimLock.Weapons;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.UIElements;
+
+namespace AimLock.Tests.PlayMode
+{
+    public class RangeDrillPlayModeTests
+    {
+        [UnityTest]
+        public IEnumerator LookController_ExactCountsPer360_RotatesExact360DegreesForAllGames()
+        {
+            var go = new GameObject("TestLookRig");
+            var look = go.AddComponent<LookController>();
+
+            var profiles = GameProfileRepository.LoadAll();
+            double[] testSens = { 0.4, 1.2727272727, 0.6363636364 };
+            string[] ids = { "valorant", "cs2", "deadlock" };
+
+            for (int i = 0; i < ids.Length; i++)
+            {
+                GameProfile profile = GameProfileRepository.FindById(profiles, ids[i]);
+                look.Configure(profile, testSens[i], 800.0);
+                look.SetOrientation(0.0, 0.0);
+                look.ResetCalibrationCounters();
+
+                double counts360 = look.CurrentCountsPer360;
+                // Feed in 10 chunks just like real mouse frames
+                for (int step = 0; step < 10; step++)
+                {
+                    look.ApplyRawCounts(counts360 / 10.0, 0.0);
+                }
+
+                Assert.AreEqual(360.0, look.UnwrappedYawDeg, 1e-6, $"Failed 360 unwrapped turn for {ids[i]}");
+                Assert.AreEqual(0.0, SensMath.DeltaAngleDeg(0.0, look.YawDeg), 1e-6, $"Failed return to 0 deg for {ids[i]}");
+            }
+
+            Object.Destroy(go);
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator CameraRig_SwitchesBetweenFirstPersonAndDeadlockThirdPerson_AndHitscanHitsTarget()
+        {
+            var rigGo = new GameObject("TestPlayerRig");
+            var camGo = new GameObject("TestCam");
+            camGo.transform.SetParent(rigGo.transform, false);
+            var cam = camGo.AddComponent<Camera>();
+            var tpVisual = new GameObject("TestTpVisual");
+            tpVisual.transform.SetParent(rigGo.transform, false);
+
+            var input = rigGo.AddComponent<RawMouseInput>();
+            var look = rigGo.AddComponent<LookController>();
+            var rig = rigGo.AddComponent<CameraRig>();
+            var shooter = rigGo.AddComponent<HitscanShooter>();
+
+            const int targetLayer = 6;
+            rig.WireReferences(look, cam, tpVisual.transform, 1 << 0);
+            shooter.WireReferences(input, rig, null, 1 << targetLayer, 1 << 0);
+
+            var profiles = GameProfileRepository.LoadAll();
+            var val = GameProfileRepository.FindById(profiles, "valorant");
+            var deadlock = GameProfileRepository.FindById(profiles, "deadlock");
+
+            // 1. Valorant First-Person
+            look.Configure(val, 0.4, 800.0);
+            look.SetOrientation(0.0, 0.0);
+            rig.ApplyProfile(val, 90.0);
+            Assert.IsFalse(rig.IsThirdPerson);
+            Assert.IsFalse(tpVisual.activeSelf);
+            Assert.AreEqual(70.5328f, cam.fieldOfView, 0.05f);
+
+            // 2. Deadlock Third-Person Shoulder
+            look.Configure(deadlock, 0.64, 800.0);
+            rig.ApplyProfile(deadlock, 90.0);
+            Assert.IsTrue(rig.IsThirdPerson);
+            Assert.IsTrue(tpVisual.activeSelf);
+            Assert.Less(cam.transform.localPosition.z, -1.0f, "Deadlock shoulder camera should sit behind player");
+            Assert.Greater(cam.transform.localPosition.x, 0.3f, "Deadlock shoulder camera should offset right");
+
+            // 3. Hitscan hits a target placed along CameraRig.GetAimRay()
+            Ray aimRay = rig.GetAimRay();
+            var targetGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            targetGo.layer = targetLayer;
+            targetGo.transform.position = aimRay.origin + aimRay.direction * 10f;
+            targetGo.AddComponent<AimTarget>();
+
+            yield return new WaitForFixedUpdate();
+            Physics.SyncTransforms();
+
+            ShotResult shot = shooter.FireSingleHitscan();
+            Assert.IsTrue(shot.HitTarget, "Hitscan raycast from Deadlock shoulder camera must hit crosshair target");
+            Assert.AreEqual(targetGo, shot.HitObject);
+
+            Object.Destroy(targetGo);
+            Object.Destroy(rigGo);
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator RangeScene_HasValidPanelSettings_RendersCrosshair_AndTogglesMenu()
+        {
+            AsyncOperation load = SceneManager.LoadSceneAsync("Range", LoadSceneMode.Single);
+            Assert.IsNotNull(load, "Range scene must be in EditorBuildSettings.");
+            while (!load.isDone) yield return null;
+            yield return null; // Allow Start() and UI layout to run
+
+            var hud = Object.FindFirstObjectByType<RangeHudController>();
+            Assert.IsNotNull(hud, "RangeHudController not found in Range scene.");
+
+            var uiDoc = hud.GetComponent<UIDocument>();
+            Assert.IsNotNull(uiDoc, "UIDocument missing on RangeHUD.");
+            Assert.IsNotNull(uiDoc.panelSettings, "UIDocument.panelSettings must not be null!");
+            Assert.IsNotNull(uiDoc.rootVisualElement, "UIDocument.rootVisualElement must not be null!");
+            Assert.IsNotNull(uiDoc.rootVisualElement.panel, "UIDocument root must be attached to a live rendering panel!");
+
+            var crosshair = uiDoc.rootVisualElement.Q("main-crosshair");
+            var chTop = uiDoc.rootVisualElement.Q("ch-top");
+            var topBar = uiDoc.rootVisualElement.Q("hud-topbar");
+            var menu = uiDoc.rootVisualElement.Q("menu-overlay");
+            Assert.IsNotNull(crosshair, "main-crosshair element was not created.");
+            Assert.IsNotNull(chTop, "ch-top crosshair line was not created.");
+            Assert.IsNotNull(topBar, "hud-topbar element was not created.");
+            Assert.IsNotNull(menu, "menu-overlay element was not created.");
+
+            // Wait two frames for UI Toolkit layout pass to compute worldBound
+            yield return null;
+            yield return null;
+
+            // Initially in gameplay: crosshair & HUD visible with real non-zero layout bounds, menu hidden
+            Assert.AreEqual(DisplayStyle.Flex, crosshair.style.display.value);
+            Assert.AreEqual(DisplayStyle.None, menu.style.display.value);
+            Assert.Greater(chTop.worldBound.width, 0f, "Crosshair top line must have non-zero rendered width.");
+            Assert.Greater(chTop.worldBound.height, 0f, "Crosshair top line must have non-zero rendered height.");
+            Assert.Greater(topBar.worldBound.width, 100f, "Top HUD bar must have non-zero rendered width.");
+
+            // Open menu: menu visible with full screen bounds, crosshair hidden
+            hud.SetMenuOpenForTest(true);
+            yield return null;
+            yield return null;
+            Assert.IsTrue(hud.IsMenuOpen);
+            Assert.AreEqual(DisplayStyle.Flex, menu.style.display.value);
+            Assert.AreEqual(DisplayStyle.None, crosshair.style.display.value);
+            Assert.Greater(menu.worldBound.width, 500f, "Menu overlay must have non-zero rendered width.");
+            Assert.Greater(menu.worldBound.height, 400f, "Menu overlay must have non-zero rendered height.");
+
+            // Close menu: crosshair back, menu hidden
+            hud.SetMenuOpenForTest(false);
+            yield return null;
+            Assert.IsFalse(hud.IsMenuOpen);
+            Assert.AreEqual(DisplayStyle.None, menu.style.display.value);
+            Assert.AreEqual(DisplayStyle.Flex, crosshair.style.display.value);
+        }
+    }
+}

@@ -5,15 +5,20 @@
   "pitchDegPerCount": 0.044,
   "fov": {
     "mode": "user_horizontal",
-    "hFovDeg": 90.0
+    "hFovDeg": 90.0,
+    "minHFovDeg": 70.0,
+    "maxHFovDeg": 110.0
   },
   "cameraMode": "shoulder",
+  "eyeHeightUnits": 64,
+  "crouchEyeHeightUnits": 46,
   "shoulderOffsetMeters": {
-    "x": 0.6,
-    "y": 0.3,
-    "z": -2.2
+    "x": 0.62,
+    "y": 0.25,
+    "z": -2.35
   },
   "unitToMeters": 0.0254,
+  "defaultSensitivity": 0.64,
   "movementModel": "deadlock_kinematic",
   "_verify": [
     "yaw",

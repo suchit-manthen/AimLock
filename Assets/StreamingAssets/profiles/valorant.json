@@ -5,10 +5,13 @@
   "pitchDegPerCount": 0.07,
   "fov": {
     "mode": "fixed_vertical",
-    "vFovDeg": 70.53
+    "vFovDeg": 70.5328
   },
   "cameraMode": "first_person",
+  "eyeHeightUnits": 165,
+  "crouchEyeHeightUnits": 115,
   "unitToMeters": 0.01,
+  "defaultSensitivity": 0.4,
   "movementModel": "accel_brake",
   "movementParams": {
     "runSpeed": 6.75,

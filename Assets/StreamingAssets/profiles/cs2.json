@@ -11,6 +11,7 @@
   "eyeHeightUnits": 64,
   "crouchEyeHeightUnits": 46,
   "unitToMeters": 0.0254,
+  "defaultSensitivity": 1.27,
   "movementModel": "source_pmove",
   "movementParams": {
     "sv_accelerate": 5.5,

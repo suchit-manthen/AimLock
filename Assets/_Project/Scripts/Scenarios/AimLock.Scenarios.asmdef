@@ -3,6 +3,7 @@
   "rootNamespace": "AimLock.Scenarios",
   "references": [
     "AimLock.Core",
+    "AimLock.Input",
     "AimLock.Player",
     "AimLock.Weapons",
     "AimLock.Bots",
