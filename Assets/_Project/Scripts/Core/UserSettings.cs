@@ -23,6 +23,8 @@ namespace AimLock.Core
         [JsonProperty("showViewmodel")] public bool ShowViewmodel = true;
         [JsonProperty("showBulletTracers")] public bool ShowBulletTracers = true;
         [JsonProperty("showShootingErrorGraph")] public bool ShowShootingErrorGraph = true;
+        [JsonProperty("peekLaneIndex")] public int PeekLaneIndex = 1;       // 0=Close 6m, 1=Mid 11m, 2=Long 18m
+        [JsonProperty("botDifficultyIndex")] public int BotDifficultyIndex = 1; // 0=Easy, 1=Medium, 2=Hard
     }
 
     public static class UserSettingsStore

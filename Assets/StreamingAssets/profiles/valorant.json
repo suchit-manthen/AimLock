@@ -10,7 +10,7 @@
   },
   "cameraMode": "first_person",
   "eyeHeightUnits": 165,
-  "crouchEyeHeightUnits": 115,
+  "crouchEyeHeightUnits": 128,
   "unitToMeters": 0.01,
   "defaultSensitivity": 0.4,
   "movementModel": "accel_brake",

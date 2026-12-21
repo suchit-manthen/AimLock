@@ -183,6 +183,21 @@ namespace AimLock.Tests.PlayMode
             ShotResult movingShot = shooter.FireSingleHitscan();
             Assert.IsTrue(movingShot.WasMovingInaccurate, "Full-speed running Vandal shot must be flagged moving-inaccurate.");
             Assert.Greater(movingShot.MovementErrorDeg, 5.0f, "Full-speed running Vandal shot must have >= 5 deg movement error.");
+
+            // M3 checks: Blender Humanoid Bot + 0.27s Crouch transition (1.80m -> 1.40m) + Head/Shoulder hitboxes
+            var botGo = GameObject.Find("PeekBot_A");
+            // PeekBot_A starts disabled until a Peek drill launches, so look via Resources/manager
+            var manager = Object.FindFirstObjectByType<AimLock.Scenarios.RangeDrillManager>();
+            Assert.IsNotNull(manager, "RangeDrillManager missing.");
+            manager.StartDrill(AimLock.Scenarios.AimDrillType.CornerPeekMixed, 60f, false, seed: 123);
+            yield return null;
+            var activeBot = Object.FindFirstObjectByType<BotController>();
+            Assert.IsNotNull(activeBot, "PeekBot must activate during CornerPeekMixed drill.");
+            Assert.IsNotNull(activeBot.GetComponentInChildren<Hitbox>(), "PeekBot must have capsule Hitbox components.");
+            Assert.AreEqual(1.80f, activeBot.Profile.StandingHeightMeters, 0.01f);
+            Assert.AreEqual(1.40f, activeBot.Profile.CrouchingHeightMeters, 0.01f);
+            Assert.AreEqual(0.27f, activeBot.Profile.CrouchTransitionSec, 0.01f);
+            _ = botGo;
         }
     }
 }

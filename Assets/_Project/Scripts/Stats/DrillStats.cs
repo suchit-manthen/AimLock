@@ -63,6 +63,21 @@ namespace AimLock.Stats
         public int TrackingFramesOnTarget { get; private set; }
         public float TrackingScoreAccumulator { get; private set; }
 
+        // M3 Peek Bot metrics
+        public int Headshots { get; private set; }
+        public int BodyHits { get; private set; }
+        public int ShoulderBaits { get; private set; }
+        public int PlayerDeaths { get; private set; }
+        public double TotalTtkMs { get; private set; }
+        public int TtkSamples { get; private set; }
+        public double TotalFlickErrorDeg { get; private set; }
+        public int FlickErrorSamples { get; private set; }
+        public bool IsPeekDrill { get; private set; }
+
+        public float HeadshotPercent => ShotsHit > 0 ? (Headshots * 100f) / ShotsHit : 0f;
+        public double AverageTtkMs => TtkSamples > 0 ? TotalTtkMs / TtkSamples : 0.0;
+        public double AverageFlickErrorDeg => FlickErrorSamples > 0 ? TotalFlickErrorDeg / FlickErrorSamples : 0.0;
+
         public int Score { get; private set; }
         public float ElapsedSec { get; private set; }
         public float DurationSec { get; private set; }
@@ -93,7 +108,7 @@ namespace AimLock.Stats
             return _errorHistory[idx];
         }
 
-        public void Reset(float durationSec, bool freeplay, bool isTrackingDrill)
+        public void Reset(float durationSec, bool freeplay, bool isTrackingDrill, bool isPeekDrill = false)
         {
             ShotsFired = 0;
             ShotsHit = 0;
@@ -117,12 +132,54 @@ namespace AimLock.Stats
             TrackingFramesTotal = 0;
             TrackingFramesOnTarget = 0;
             TrackingScoreAccumulator = 0f;
+
+            Headshots = 0;
+            BodyHits = 0;
+            ShoulderBaits = 0;
+            PlayerDeaths = 0;
+            TotalTtkMs = 0.0;
+            TtkSamples = 0;
+            TotalFlickErrorDeg = 0.0;
+            FlickErrorSamples = 0;
+            IsPeekDrill = isPeekDrill;
+
             Score = 0;
             ElapsedSec = 0f;
             DurationSec = durationSec;
             IsFreeplay = freeplay;
             IsTrackingDrill = isTrackingDrill;
             IsRoundComplete = false;
+        }
+
+        public void RecordPeekZoneHit(bool isHead, bool isShoulderBait, bool killed, double reactionMs, double ttkMs, double flickErrorDeg)
+        {
+            if (IsRoundComplete) return;
+            if (isHead) Headshots++;
+            else if (isShoulderBait) ShoulderBaits++;
+            else BodyHits++;
+
+            if (reactionMs >= 0.0)
+            {
+                TotalReactionMs += reactionMs;
+                ReactionSamples++;
+            }
+            if (killed && ttkMs >= 0.0)
+            {
+                TotalTtkMs += ttkMs;
+                TtkSamples++;
+            }
+            if (flickErrorDeg >= 0.0)
+            {
+                TotalFlickErrorDeg += flickErrorDeg;
+                FlickErrorSamples++;
+            }
+        }
+
+        public void RecordPlayerDeath()
+        {
+            if (IsRoundComplete) return;
+            PlayerDeaths++;
+            Score = Mathf.Max(0, Score - 50);
         }
 
         public void TickFrame(float unscaledDt, bool drillActive)

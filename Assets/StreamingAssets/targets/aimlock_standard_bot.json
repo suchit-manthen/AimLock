@@ -1,0 +1,20 @@
+{
+  "id": "aimlock_standard_bot",
+  "displayName": "Standard Tactical Bot (1.80m / 1.40m)",
+  "standingHeightMeters": 1.80,
+  "crouchingHeightMeters": 1.40,
+  "crouchHeightFraction": 0.776,
+  "crouchTransitionSec": 0.27,
+  "shoulderWidthMeters": 0.62,
+  "headRadiusMeters": 0.115,
+  "standingHeadCenterY": 1.675,
+  "crouchingHeadCenterY": 1.275,
+  "damageMultipliers": {
+    "head": 4.0,
+    "chest": 1.0,
+    "stomach": 1.25,
+    "shoulder": 0.85,
+    "legs": 0.75
+  },
+  "notes": "Standardized 1.80m (5'11\") standing / 1.40m (4'7\") crouching (~77.6% height, 0.27s transition) per project spec override."
+}

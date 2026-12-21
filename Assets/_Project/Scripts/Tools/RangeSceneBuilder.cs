@@ -1,4 +1,5 @@
 using System.IO;
+using AimLock.Bots;
 using AimLock.Input;
 using AimLock.Player;
 using AimLock.Scenarios;
@@ -175,6 +176,16 @@ namespace AimLock.Tools
             var calController = playerRoot.AddComponent<Calibration360Controller>();
             calController.SetLookController(lookController);
 
+            // --- M3 TACTICAL PEEK ARENA (offset at X = 60 for 0ms drill switching!) ---
+            Vector3 peekOrigin = new Vector3(60f, 0f, 0f);
+            Material headTrimMat = CreateOrUpdateUrpMat(MaterialsDir + "/Mat_HeadLevelTrim.mat", new Color(0.88f, 0.56f, 0.16f), null, Vector2.one, 0.15f);
+            Material cornerEdgeMat = CreateOrUpdateUrpMat(MaterialsDir + "/Mat_CornerEdge.mat", new Color(0.32f, 0.36f, 0.42f), gridTex, new Vector2(2f, 4f), 0.12f);
+            BuildPeekArenaGeometry(peekOrigin, floorMat, wallMat, accentTrimMat, cornerEdgeMat, headTrimMat);
+
+            var botProfile = TargetProfile.LoadStandard();
+            BotController peekBotA = CreatePeekBotInstance("PeekBot_A", botProfile, worldMask, TargetLayerIndex);
+            BotController peekBotB = CreatePeekBotInstance("PeekBot_B", botProfile, worldMask, TargetLayerIndex);
+
             // --- DRILL MANAGER ---
             var managerGo = new GameObject("RangeDrillManager");
             var drillManager = managerGo.AddComponent<RangeDrillManager>();
@@ -189,7 +200,10 @@ namespace AimLock.Tools
                 ballMat,
                 trackMat,
                 highlightMat,
-                TargetLayerIndex);
+                TargetLayerIndex,
+                peekBotA,
+                peekBotB,
+                peekOrigin);
 
             // --- UI TOOLKIT HUD ---
             var uiGo = new GameObject("RangeHUD");
@@ -226,7 +240,98 @@ namespace AimLock.Tools
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
-            Debug.Log("[RangeSceneBuilder] Built M2 Range scene cleanly at " + RangeScenePath);
+            Debug.Log("[RangeSceneBuilder] Built M3 Range + Tactical Peek Arena cleanly at " + RangeScenePath);
+        }
+
+        private static void BuildPeekArenaGeometry(
+            Vector3 origin,
+            Material floorMat,
+            Material wallMat,
+            Material trimMat,
+            Material cornerMat,
+            Material headTrimMat)
+        {
+            var root = new GameObject("Arena_TacticalPeeks");
+            root.transform.position = origin;
+
+            // Floor & enclosing walls (24m x 28m, clean matte readability)
+            CreateBox("PeekFloor",     root.transform, new Vector3(0f, -0.25f, -6.5f), new Vector3(24f, 0.5f, 28f), floorMat);
+            CreateBox("PeekBackWall",  root.transform, new Vector3(0f, 3.0f, 6.5f),    new Vector3(24f, 6f, 0.5f), wallMat);
+            CreateBox("PeekRearWall",  root.transform, new Vector3(0f, 3.0f, -20.5f),  new Vector3(24f, 6f, 0.5f), wallMat);
+            CreateBox("PeekLeftWall",  root.transform, new Vector3(-11.8f, 3.0f, -7f), new Vector3(0.5f, 6f, 28f), wallMat);
+            CreateBox("PeekRightWall", root.transform, new Vector3(11.8f, 3.0f, -7f),  new Vector3(0.5f, 6f, 28f), wallMat);
+            CreateBox("PeekCeiling",   root.transform, new Vector3(0f, 6.25f, -7f),    new Vector3(24f, 0.5f, 28f), trimMat);
+
+            // Station A: Left Corner Wall (sharp corner edge at local X = -5.0, Z = 1.0)
+            CreateBox("StationA_CornerWall", root.transform, new Vector3(-8.4f, 2.1f, 1.0f), new Vector3(6.8f, 4.2f, 0.65f), cornerMat);
+            // Head-level pre-aim reference stripe at Y = 1.675m (matches 1.80m bot head center!)
+            GameObject stripeA = CreateBox("StationA_HeadStripe", root.transform, new Vector3(-8.4f, 1.675f, 0.66f), new Vector3(6.8f, 0.06f, 0.04f), headTrimMat);
+            Object.DestroyImmediate(stripeA.GetComponent<Collider>());
+
+            // Station B: Center Pillar (X in [-1.15, +1.15], Z in [1.0, 2.4]) for Left/Right/Double Peek
+            CreateBox("StationB_CenterPillar", root.transform, new Vector3(0f, 2.1f, 1.7f), new Vector3(2.3f, 4.2f, 1.4f), cornerMat);
+            GameObject stripeB = CreateBox("StationB_HeadStripe", root.transform, new Vector3(0f, 1.675f, 0.99f), new Vector3(2.3f, 0.06f, 0.04f), headTrimMat);
+            Object.DestroyImmediate(stripeB.GetComponent<Collider>());
+
+            // Station C: Mid Door Gap (gap X in [4.9, 6.7], Z = 1.0) for Jump Spot & tight jiggles
+            CreateBox("StationC_DoorWallL", root.transform, new Vector3(3.6f, 2.1f, 1.0f), new Vector3(2.6f, 4.2f, 0.55f), cornerMat);
+            CreateBox("StationC_DoorWallR", root.transform, new Vector3(9.2f, 2.1f, 1.0f), new Vector3(5.0f, 4.2f, 0.55f), cornerMat);
+            GameObject stripeCL = CreateBox("StationC_HeadStripeL", root.transform, new Vector3(3.6f, 1.675f, 0.71f), new Vector3(2.6f, 0.06f, 0.04f), headTrimMat);
+            GameObject stripeCR = CreateBox("StationC_HeadStripeR", root.transform, new Vector3(9.2f, 1.675f, 0.71f), new Vector3(5.0f, 0.06f, 0.04f), headTrimMat);
+            Object.DestroyImmediate(stripeCL.GetComponent<Collider>());
+            Object.DestroyImmediate(stripeCR.GetComponent<Collider>());
+
+            // Head-level wall marker along far back wall too
+            GameObject stripeBack = CreateBox("BackWall_HeadStripe", root.transform, new Vector3(0f, 1.675f, 6.23f), new Vector3(23.2f, 0.05f, 0.04f), headTrimMat);
+            Object.DestroyImmediate(stripeBack.GetComponent<Collider>());
+
+            // Painted floor distance reference markers (6m Close, 11m Mid, 18m Long)
+            foreach (float z in new[] { -5.0f, -10.0f, -17.0f })
+            {
+                GameObject marker = CreateBox($"LaneLine_{Mathf.Abs((int)z)}m", root.transform, new Vector3(0f, 0.005f, z), new Vector3(22f, 0.01f, 0.07f), headTrimMat);
+                Object.DestroyImmediate(marker.GetComponent<Collider>());
+            }
+        }
+
+        private static BotController CreatePeekBotInstance(string objName, TargetProfile profile, LayerMask worldMask, int targetLayer)
+        {
+            var botGo = new GameObject(objName);
+            var rig = botGo.AddComponent<BotVisualRig>();
+
+            const string glbPath = "Assets/_Project/Models/Bots/AimLock_TrainingBot.glb";
+            var botPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(glbPath);
+            if (botPrefab != null)
+            {
+                var visual = (GameObject)PrefabUtility.InstantiatePrefab(botPrefab, botGo.transform);
+                if (visual == null) visual = Object.Instantiate(botPrefab, botGo.transform);
+                visual.name = "Model_AimLockBot";
+                visual.transform.localPosition = Vector3.zero;
+                visual.transform.localRotation = Quaternion.identity;
+                // Keep visual meshes off Target hit layer so shots hit ONLY our standardized precision hitboxes
+                SetLayerRecursive(visual.transform, 2); // Ignore Raycast
+                rig.BindHierarchy(visual.transform);
+            }
+            else
+            {
+                Debug.LogWarning($"[RangeSceneBuilder] Blender GLB not found at {glbPath}; using capsule fallback.");
+                var fb = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+                fb.transform.SetParent(botGo.transform, false);
+                fb.transform.localPosition = new Vector3(0f, 0.90f, 0f);
+                fb.transform.localScale = new Vector3(0.55f, 0.90f, 0.35f);
+                Object.DestroyImmediate(fb.GetComponent<Collider>());
+                rig.BindHierarchy(fb.transform);
+            }
+
+            var controller = botGo.AddComponent<BotController>();
+            controller.Initialize(rig, profile, worldMask, targetLayer);
+            botGo.SetActive(false);
+            return controller;
+        }
+
+        private static void SetLayerRecursive(Transform t, int layer)
+        {
+            t.gameObject.layer = layer;
+            for (int i = 0; i < t.childCount; i++) SetLayerRecursive(t.GetChild(i), layer);
         }
 
         /// <summary>
@@ -584,12 +689,12 @@ namespace AimLock.Tools
             }
         }
 
-        [MenuItem("AimLock/Build/Build Windows x64 (M2 Range)")]
+        [MenuItem("AimLock/Build/Build Windows x64 (M3 Peek Arena)")]
         public static void BuildWindowsPlayer()
         {
             BuildRangeScene();
 
-            string buildDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Builds", "AimLock_M2"));
+            string buildDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Builds", "AimLock_M3"));
             Directory.CreateDirectory(buildDir);
             string exePath = Path.Combine(buildDir, "AIM_LOCK.exe");
 
@@ -607,7 +712,7 @@ namespace AimLock.Tools
                 throw new System.Exception($"Windows build failed: {report.summary.result} (errors: {report.summary.totalErrors})");
             }
 
-            Debug.Log($"[RangeSceneBuilder] Windows x64 M2 build succeeded: {exePath} ({report.summary.totalSize / (1024 * 1024)} MB)");
+            Debug.Log($"[RangeSceneBuilder] Windows x64 M3 build succeeded: {exePath} ({report.summary.totalSize / (1024 * 1024)} MB)");
         }
     }
 }

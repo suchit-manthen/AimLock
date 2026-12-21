@@ -6,6 +6,7 @@
     "AimLock.Input",
     "AimLock.Player",
     "AimLock.Weapons",
+    "AimLock.Bots",
     "AimLock.Scenarios",
     "AimLock.Stats"
   ],

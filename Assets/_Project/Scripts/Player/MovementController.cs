@@ -137,9 +137,17 @@ namespace AimLock.Player
 
         public void ResetPositionAndVelocity()
         {
-            transform.position = _spawnPosition;
-            _prevSimPos = _spawnPosition;
-            _currSimPos = _spawnPosition;
+            TeleportTo(_spawnPosition, arenaBoundsMin, arenaBoundsMax);
+        }
+
+        public void TeleportTo(Vector3 worldPos, Vector3 newBoundsMin, Vector3 newBoundsMax)
+        {
+            _spawnPosition = worldPos;
+            arenaBoundsMin = newBoundsMin;
+            arenaBoundsMax = newBoundsMax;
+            transform.position = worldPos;
+            _prevSimPos = worldPos;
+            _currSimPos = worldPos;
             _state = new MovementState { IsGrounded = true };
             _accumulator = 0f;
             _trackingCounterStrafe = false;
@@ -152,7 +160,7 @@ namespace AimLock.Player
             RawMoveInputX = 0f;
             RecentFeedback = StrafeFeedbackKind.None;
             RecentFeedbackTimer = 0f;
-            CurrentEyeHeightMeters = ActiveProfile != null ? ActiveProfile.EyeHeightMeters : 1.63f;
+            CurrentEyeHeightMeters = ActiveProfile != null ? ActiveProfile.EyeHeightMeters : 1.65f;
         }
 
         internal void SetVelocityForTest(Vector3 velMps, bool grounded = true)
@@ -369,11 +377,12 @@ namespace AimLock.Player
 
         private void UpdateEyeHeight(float dt)
         {
-            float standH = ActiveProfile != null ? ActiveProfile.EyeHeightMeters : 1.63f;
-            float crouchH = ActiveProfile != null ? ActiveProfile.CrouchEyeHeightMeters : 1.15f;
+            float standH = ActiveProfile != null ? ActiveProfile.EyeHeightMeters : 1.65f;
+            float crouchH = ActiveProfile != null ? ActiveProfile.CrouchEyeHeightMeters : standH * 0.776f;
             float targetH = (_state.IsCrouching || _state.IsSliding) ? crouchH : standH;
-            float t = 1f - Mathf.Exp(-18f * dt);
-            CurrentEyeHeightMeters = Mathf.Lerp(CurrentEyeHeightMeters, targetH, t);
+            // Exact 0.27s full crouch transition speed matching standardized tactical spec
+            float speed = Mathf.Abs(standH - crouchH) / 0.27f;
+            CurrentEyeHeightMeters = Mathf.MoveTowards(CurrentEyeHeightMeters, targetH, speed * dt);
         }
     }
 }
