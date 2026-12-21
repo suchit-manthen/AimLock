@@ -197,6 +197,41 @@ namespace AimLock.Tests.PlayMode
             Assert.AreEqual(1.80f, activeBot.Profile.StandingHeightMeters, 0.01f);
             Assert.AreEqual(1.40f, activeBot.Profile.CrouchingHeightMeters, 0.01f);
             Assert.AreEqual(0.27f, activeBot.Profile.CrouchTransitionSec, 0.01f);
+
+            // Verify Painter2D visual thumbnails render inside the new minimal Playlist Dashboard
+            hud.SetMenuOpenForTest(true);
+            yield return null;
+            yield return null;
+            var cornerThumb = uiDoc.rootVisualElement.Q("thumb-CornerPeekMixed");
+            var doubleThumb = uiDoc.rootVisualElement.Q("thumb-DoublePeekPillar");
+            Assert.IsNotNull(cornerThumb, "CornerPeekMixed vector thumbnail missing.");
+            Assert.IsNotNull(doubleThumb, "DoublePeekPillar vector thumbnail missing.");
+            Assert.Greater(cornerThumb.worldBound.width, 50f, "Vector thumbnail must have non-zero width.");
+            Assert.Greater(cornerThumb.worldBound.height, 40f, "Vector thumbnail must have non-zero height.");
+            hud.SetMenuOpenForTest(false);
+
+            // REGRESSION TEST: Missed bot retreats behind cover -> MUST despawn (IsAlive=false) and fire OnBotCycleFinished once
+            bool cycleFinishedFired = false;
+            activeBot.OnBotCycleFinished += _ => cycleFinishedFired = true;
+            var ctx = new PeekContext
+            {
+                HiddenPos = new Vector3(0f, 0f, 0f),
+                WallEdgePos = new Vector3(1.2f, 0f, 0f),
+                PeekDir = Vector3.right,
+                PlayerEyePos = new Vector3(2f, 1.65f, -10f),
+                MaxRunSpeedMps = 5.4f,
+                BotDifficultySpeedMult = 1.0f,
+                ShootBackDelayMs = 9999f,
+                ShootBackEnabled = false,
+                UseFakeThenSwing = false
+            };
+            activeBot.SpawnPeek(PeekType.ShoulderBait, ctx, new SeededRng(11));
+            for (int i = 0; i < 650 && activeBot.IsAlive; i++)
+            {
+                activeBot.TickBot(1f / 128f, ctx.PlayerEyePos);
+            }
+            Assert.IsFalse(activeBot.IsAlive, "Bot must despawn automatically after retreating so next peek spawns without needing to kill it!");
+            Assert.IsTrue(cycleFinishedFired, "OnBotCycleFinished must fire when a missed bot finishes retreating.");
             _ = botGo;
         }
     }

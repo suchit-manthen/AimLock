@@ -103,6 +103,8 @@ namespace AimLock.UI
         private readonly Dictionary<int, Button> _laneButtons = new Dictionary<int, Button>();
         private readonly Dictionary<int, Button> _diffButtons = new Dictionary<int, Button>();
         private readonly Dictionary<string, Button> _timerButtons = new Dictionary<string, Button>();
+        private VisualElement _heroThumbHost;
+        private string _heroThumbGameId;
         private Label _heroMetaLabel;
         private Label _heroTitleLabel;
         private Label _heroDescLabel;
@@ -610,26 +612,38 @@ namespace AimLock.UI
             foreach (var kv in _playGameChips) StyleSelectableButton(kv.Value, kv.Key == _activeProfile.Id);
             foreach (var kv in _sensGameButtons) StyleSelectableButton(kv.Value, kv.Key == _activeProfile.Id);
 
-            // Hero banner adapts to chosen game!
+            // Hero banner adapts to chosen game (ultra-minimal, zero multi-line fluff!)
             if (_heroMetaLabel != null)
             {
+                if (_heroThumbHost != null && _heroThumbGameId != _activeProfile.Id)
+                {
+                    _heroThumbGameId = _activeProfile.Id;
+                    _heroThumbHost.Clear();
+                    var thumb = _activeProfile.Id == "deadlock"
+                        ? new PlaylistThumbnail(AimDrillType.SimpleTracking, new Color(1.00f, 0.42f, 0.14f))
+                        : new PlaylistThumbnail(AimDrillType.CornerPeekMixed, new Color(0.05f, 0.85f, 0.98f));
+                    thumb.style.width = 148;
+                    thumb.style.height = 72;
+                    _heroThumbHost.Add(thumb);
+                }
+
                 if (_activeProfile.Id == "cs2")
                 {
-                    _heroMetaLabel.text = "RECOMMENDED • CS2 (FP • AK-47)";
-                    _heroTitleLabel.text = "Counter-Strafe & Corner Peek Duel";
-                    _heroDescLabel.text = "Real 215 HU/s Source pmove bots peeking around a sharp wall corner with jiggle, wide & crouch peeks.";
+                    _heroMetaLabel.text = "CS2 • AK-47";
+                    _heroTitleLabel.text = "Corner Peek Warmup";
+                    _heroDescLabel.text = "11m • Mixed Peeks • 60s";
                 }
                 else if (_activeProfile.Id == "deadlock")
                 {
-                    _heroMetaLabel.text = "RECOMMENDED • DEADLOCK (TP • CARBINE)";
-                    _heroTitleLabel.text = "Third-Person Tracking & Strafe";
-                    _heroDescLabel.text = "Smooth strafing target built for over-the-shoulder tracking, dash/slide peeks & wide swings.";
+                    _heroMetaLabel.text = "DEADLOCK • CARBINE";
+                    _heroTitleLabel.text = "Third-Person Tracking";
+                    _heroDescLabel.text = "Smooth Strafe • 60s";
                 }
                 else
                 {
-                    _heroMetaLabel.text = "RECOMMENDED • VALORANT (FP • VANDAL)";
-                    _heroTitleLabel.text = "Ranked Angle-Hold & Peek Duel";
-                    _heroDescLabel.text = "Human-like bots (1.80m stand / 1.40m crouch in 0.27s) using jiggle, shoulder bait, quick & wide swings.";
+                    _heroMetaLabel.text = "VALORANT • VANDAL";
+                    _heroTitleLabel.text = "Corner Peek Warmup";
+                    _heroDescLabel.text = "11m • Mixed Peeks • 60s";
                 }
             }
 
@@ -681,7 +695,20 @@ namespace AimLock.UI
 
             if (_selectedSummaryLabel != null)
             {
-                _selectedSummaryLabel.text = $"Selected: {AimDrillMeta.GetDisplayName(_selectedPlaylistDrill)}";
+                _selectedSummaryLabel.text = _selectedPlaylistDrill switch
+                {
+                    AimDrillType.CornerPeekMixed     => "Corner Peek",
+                    AimDrillType.JiggleShoulderBait  => "Shoulder Bait",
+                    AimDrillType.WideQuickPeek       => "Wide Swing",
+                    AimDrillType.CrouchJumpPeeks     => "Crouch / Jump",
+                    AimDrillType.DoublePeekPillar    => "Double Pillar",
+                    AimDrillType.StrafeCounterStrafe => "Counter-Strafe",
+                    AimDrillType.GridshotBalls       => "Gridshot",
+                    AimDrillType.MicroshotSmallBalls => "Microshot",
+                    AimDrillType.SquareTiles         => "Square Tiles",
+                    AimDrillType.SimpleTracking      => "Tracking",
+                    _ => AimDrillMeta.GetDisplayName(_selectedPlaylistDrill)
+                };
             }
         }
 
@@ -973,7 +1000,7 @@ namespace AimLock.UI
             _navButtons.Clear();
             AddNavTabButton(leftNav, MenuTab.Play, "PLAY");
             AddNavTabButton(leftNav, MenuTab.Crosshairs, "CROSSHAIRS");
-            AddNavTabButton(leftNav, MenuTab.Sensitivity, "SENSITIVITY");
+            AddNavTabButton(leftNav, MenuTab.Sensitivity, "SENS");
             AddNavTabButton(leftNav, MenuTab.Settings, "SETTINGS");
 
             var rightNav = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center } };
@@ -1016,140 +1043,149 @@ namespace AimLock.UI
         {
             var pane = new VisualElement();
             pane.style.flexGrow = 1; pane.style.flexDirection = FlexDirection.Column;
-            pane.style.paddingLeft = 22; pane.style.paddingRight = 22; pane.style.paddingTop = 16; pane.style.paddingBottom = 14;
+            pane.style.paddingLeft = 24; pane.style.paddingRight = 24; pane.style.paddingTop = 18; pane.style.paddingBottom = 16;
 
-            // Step 1: Clean Game Selector Strip
+            // Clean Minimal Game Selector Row
             var gameStrip = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center, justifyContent = Justify.SpaceBetween, marginBottom = 14 } };
             var chips = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center } };
-            var lbl = MakeBodyLabel("GAME:", new Color(0.62f, 0.72f, 0.82f), 11.5f);
-            lbl.style.unityFontStyleAndWeight = FontStyle.Bold; lbl.style.marginRight = 8;
-            chips.Add(lbl);
-
             _playGameChips.Clear();
-            AddGameChip(chips, _playGameChips, "valorant", "Valorant  (FP • Vandal)");
-            AddGameChip(chips, _playGameChips, "cs2", "CS2  (FP • AK-47)");
-            AddGameChip(chips, _playGameChips, "deadlock", "Deadlock  (TP • Carbine)");
-
-            var guide = MakeBodyLabel("1. Pick Game  →  2. Pick Playlist Card  →  3. Press START", new Color(0.58f, 0.68f, 0.78f), 11f);
-            gameStrip.Add(chips); gameStrip.Add(guide);
+            AddGameChip(chips, _playGameChips, "valorant", "Valorant");
+            AddGameChip(chips, _playGameChips, "cs2", "CS2");
+            AddGameChip(chips, _playGameChips, "deadlock", "Deadlock");
+            gameStrip.Add(chips);
             pane.Add(gameStrip);
 
-            // Recommended Hero Card
+            // Minimal Visual Hero Banner (Thumbnail + Title + 1-tag + PLAY button)
             var hero = new VisualElement();
             hero.style.flexDirection = FlexDirection.Row; hero.style.alignItems = Align.Center; hero.style.justifyContent = Justify.SpaceBetween;
-            hero.style.backgroundColor = new Color(0.08f, 0.14f, 0.21f, 1f);
-            hero.style.paddingLeft = 20; hero.style.paddingRight = 20; hero.style.paddingTop = 14; hero.style.paddingBottom = 14;
-            hero.style.marginBottom = 14;
-            SetRadius(hero, 10); SetBorder(hero, 1, new Color(0f, 0.84f, 1f, 0.65f));
+            hero.style.backgroundColor = new Color(0.075f, 0.125f, 0.185f, 1f);
+            hero.style.paddingLeft = 18; hero.style.paddingRight = 20; hero.style.paddingTop = 12; hero.style.paddingBottom = 12;
+            hero.style.marginBottom = 18;
+            SetRadius(hero, 12); SetBorder(hero, 1, new Color(0f, 0.84f, 1f, 0.55f));
 
-            var heroLeft = new VisualElement { style = { flexShrink = 1, marginRight = 16 } };
-            _heroMetaLabel = MakeBodyLabel("RECOMMENDED", new Color(0f, 0.9f, 1f), 11f);
+            var heroLeftGroup = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center } };
+            _heroThumbHost = new VisualElement();
+            _heroThumbHost.style.width = 148; _heroThumbHost.style.height = 72; _heroThumbHost.style.marginRight = 18;
+            _heroThumbGameId = null;
+            var heroThumb = new PlaylistThumbnail(AimDrillType.CornerPeekMixed, new Color(0.05f, 0.85f, 0.98f));
+            heroThumb.style.width = 148; heroThumb.style.height = 72;
+            _heroThumbHost.Add(heroThumb);
+            var heroText = new VisualElement();
+            _heroMetaLabel = MakeBodyLabel("VALORANT • VANDAL", new Color(0f, 0.88f, 1f), 11f);
             _heroMetaLabel.style.unityFontStyleAndWeight = FontStyle.Bold; _heroMetaLabel.style.marginBottom = 2;
-            _heroTitleLabel = MakeBodyLabel("Ranked Angle-Hold & Peek Duel", Color.white, 19);
-            _heroTitleLabel.style.unityFontStyleAndWeight = FontStyle.Bold; _heroTitleLabel.style.marginBottom = 3;
-            _heroDescLabel = MakeBodyLabel("", new Color(0.72f, 0.82f, 0.92f), 12f);
-            _heroDescLabel.style.whiteSpace = WhiteSpace.Normal;
-            heroLeft.Add(_heroMetaLabel); heroLeft.Add(_heroTitleLabel); heroLeft.Add(_heroDescLabel);
+            _heroTitleLabel = MakeBodyLabel("Corner Peek Warmup", Color.white, 20);
+            _heroTitleLabel.style.unityFontStyleAndWeight = FontStyle.Bold; _heroTitleLabel.style.marginBottom = 2;
+            _heroDescLabel = MakeBodyLabel("11m • Mixed Peeks • 60s", new Color(0.68f, 0.78f, 0.88f), 12f);
+            heroText.Add(_heroMetaLabel); heroText.Add(_heroTitleLabel); heroText.Add(_heroDescLabel);
+            heroLeftGroup.Add(_heroThumbHost); heroLeftGroup.Add(heroText);
 
-            var heroBtn = MakeButton("PLAY NOW  →", () =>
+            var heroBtn = MakeButton("PLAY  →", () =>
             {
                 AimDrillType recommended = _activeProfile.Id == "deadlock" ? AimDrillType.SimpleTracking : AimDrillType.CornerPeekMixed;
                 LaunchDrill(recommended);
             }, accent: true);
-            heroBtn.style.height = 40; heroBtn.style.paddingLeft = 22; heroBtn.style.paddingRight = 22; heroBtn.style.fontSize = 13; heroBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
-            hero.Add(heroLeft); hero.Add(heroBtn);
+            heroBtn.style.height = 42; heroBtn.style.paddingLeft = 28; heroBtn.style.paddingRight = 28;
+            heroBtn.style.fontSize = 13.5f; heroBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            hero.Add(heroLeftGroup); hero.Add(heroBtn);
             pane.Add(hero);
 
-            // Scrollable Visual Playlist Card Grid
-            var scroll = new ScrollView(ScrollViewMode.Vertical);
-            scroll.style.flexGrow = 1;
+            // Clean Visual-First 5x2 Playlist Grid (ZERO paragraphs, ZERO scrolling!)
             _playlistCards.Clear();
 
-            scroll.Add(MakeSectionHeading("TACTICAL HUMANOID PEEK PLAYLISTS  (M3  •  REAL WALL COVER)"));
-            var peekRow = MakeCardGrid();
-            peekRow.Add(MakePlaylistCard(AimDrillType.CornerPeekMixed,    new Color(0.05f, 0.85f, 0.98f)));
-            peekRow.Add(MakePlaylistCard(AimDrillType.JiggleShoulderBait, new Color(1.00f, 0.72f, 0.18f)));
-            peekRow.Add(MakePlaylistCard(AimDrillType.WideQuickPeek,      new Color(1.00f, 0.36f, 0.30f)));
-            peekRow.Add(MakePlaylistCard(AimDrillType.CrouchJumpPeeks,    new Color(0.32f, 0.92f, 0.56f)));
-            peekRow.Add(MakePlaylistCard(AimDrillType.DoublePeekPillar,   new Color(0.75f, 0.45f, 1.00f)));
-            scroll.Add(peekRow);
+            var peekRow = MakeCardRow();
+            peekRow.Add(MakePlaylistCard(AimDrillType.CornerPeekMixed,    "Corner Peek",   "MIXED",  new Color(0.05f, 0.85f, 0.98f)));
+            peekRow.Add(MakePlaylistCard(AimDrillType.JiggleShoulderBait, "Shoulder Bait", "BAIT",   new Color(1.00f, 0.72f, 0.18f)));
+            peekRow.Add(MakePlaylistCard(AimDrillType.WideQuickPeek,      "Wide Swing",    "SWING",  new Color(1.00f, 0.36f, 0.30f)));
+            peekRow.Add(MakePlaylistCard(AimDrillType.CrouchJumpPeeks,    "Crouch / Jump", "DROP",   new Color(0.32f, 0.92f, 0.56f)));
+            peekRow.Add(MakePlaylistCard(AimDrillType.DoublePeekPillar,   "Double Pillar", "2 BOTS", new Color(0.75f, 0.45f, 1.00f), isLastInRow: true));
+            pane.Add(peekRow);
 
-            scroll.Add(MakeSectionHeading("CORE AIM & MOVEMENT PLAYLISTS  (M1 / M2)"));
-            var coreRow = MakeCardGrid();
-            coreRow.Add(MakePlaylistCard(AimDrillType.StrafeCounterStrafe, new Color(0.28f, 0.95f, 0.52f)));
-            coreRow.Add(MakePlaylistCard(AimDrillType.GridshotBalls,      new Color(0.18f, 0.78f, 1.00f)));
-            coreRow.Add(MakePlaylistCard(AimDrillType.MicroshotSmallBalls,new Color(0.35f, 0.65f, 1.00f)));
-            coreRow.Add(MakePlaylistCard(AimDrillType.SquareTiles,        new Color(0.95f, 0.56f, 0.18f)));
-            coreRow.Add(MakePlaylistCard(AimDrillType.SimpleTracking,     new Color(1.00f, 0.42f, 0.14f)));
-            scroll.Add(coreRow);
-            pane.Add(scroll);
+            var coreRow = MakeCardRow();
+            coreRow.Add(MakePlaylistCard(AimDrillType.StrafeCounterStrafe, "Counter-Strafe", "A / D",  new Color(0.28f, 0.95f, 0.52f)));
+            coreRow.Add(MakePlaylistCard(AimDrillType.GridshotBalls,       "Gridshot",       "SPEED",  new Color(0.18f, 0.78f, 1.00f)));
+            coreRow.Add(MakePlaylistCard(AimDrillType.MicroshotSmallBalls, "Microshot",      "TINY",   new Color(0.35f, 0.65f, 1.00f)));
+            coreRow.Add(MakePlaylistCard(AimDrillType.SquareTiles,         "Square Tiles",   "TILES",  new Color(0.95f, 0.56f, 0.18f)));
+            coreRow.Add(MakePlaylistCard(AimDrillType.SimpleTracking,      "Tracking",       "TRACK",  new Color(1.00f, 0.42f, 0.14f), isLastInRow: true));
+            pane.Add(coreRow);
 
-            // Clean Bottom Launch Bar
+            var spacer = new VisualElement { style = { flexGrow = 1 } };
+            pane.Add(spacer);
+
+            // Minimal Bottom Launch Bar
             var launchBar = new VisualElement();
             launchBar.style.flexDirection = FlexDirection.Row; launchBar.style.alignItems = Align.Center; launchBar.style.justifyContent = Justify.SpaceBetween;
-            launchBar.style.marginTop = 12; launchBar.style.paddingTop = 10;
-            launchBar.style.borderTopWidth = 1; launchBar.style.borderTopColor = new Color(1f, 1f, 1f, 0.10f);
+            launchBar.style.paddingTop = 12;
+            launchBar.style.borderTopWidth = 1; launchBar.style.borderTopColor = new Color(1f, 1f, 1f, 0.09f);
 
             var optGroup = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center } };
-            _selectedSummaryLabel = MakeBodyLabel("Selected: Corner Peek Duel", Color.white, 12.5f);
-            _selectedSummaryLabel.style.unityFontStyleAndWeight = FontStyle.Bold; _selectedSummaryLabel.style.marginRight = 14;
+            _selectedSummaryLabel = MakeBodyLabel("Corner Peek", Color.white, 13f);
+            _selectedSummaryLabel.style.unityFontStyleAndWeight = FontStyle.Bold; _selectedSummaryLabel.style.marginRight = 16;
             optGroup.Add(_selectedSummaryLabel);
 
             _laneButtons.Clear();
-            optGroup.Add(MakeTinyLabel("Lane:"));
             AddOptBtn(optGroup, _laneButtons, 0, "6m", () => { _settings.PeekLaneIndex = 0; ApplyProfileAndSettings(true); });
             AddOptBtn(optGroup, _laneButtons, 1, "11m", () => { _settings.PeekLaneIndex = 1; ApplyProfileAndSettings(true); });
             AddOptBtn(optGroup, _laneButtons, 2, "18m", () => { _settings.PeekLaneIndex = 2; ApplyProfileAndSettings(true); });
 
+            var sep1 = MakeTinyLabel("|"); sep1.style.marginLeft = 6; sep1.style.marginRight = 6; optGroup.Add(sep1);
+
             _diffButtons.Clear();
-            optGroup.Add(MakeTinyLabel("Bot:"));
             AddOptBtn(optGroup, _diffButtons, 0, "Easy", () => { _settings.BotDifficultyIndex = 0; ApplyProfileAndSettings(true); });
             AddOptBtn(optGroup, _diffButtons, 1, "Med", () => { _settings.BotDifficultyIndex = 1; ApplyProfileAndSettings(true); });
             AddOptBtn(optGroup, _diffButtons, 2, "Hard", () => { _settings.BotDifficultyIndex = 2; ApplyProfileAndSettings(true); });
 
+            var sep2 = MakeTinyLabel("|"); sep2.style.marginLeft = 6; sep2.style.marginRight = 6; optGroup.Add(sep2);
+
             _timerButtons.Clear();
-            optGroup.Add(MakeTinyLabel("Time:"));
             AddTimerBtn(optGroup, "30", "30s", 30f, false);
             AddTimerBtn(optGroup, "60", "60s", 60f, false);
-            AddTimerBtn(optGroup, "free", "Free", 60f, true);
+            AddTimerBtn(optGroup, "free", "∞", 60f, true);
 
-            var startBtn = MakeButton("START DRILL", () => LaunchDrill(_selectedPlaylistDrill), accent: true);
-            startBtn.style.height = 36; startBtn.style.paddingLeft = 24; startBtn.style.paddingRight = 24; startBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            var startBtn = MakeButton("START", () => LaunchDrill(_selectedPlaylistDrill), accent: true);
+            startBtn.style.height = 38; startBtn.style.paddingLeft = 32; startBtn.style.paddingRight = 32;
+            startBtn.style.fontSize = 13f; startBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
             launchBar.Add(optGroup); launchBar.Add(startBtn);
             pane.Add(launchBar);
 
             return pane;
         }
 
-        private VisualElement MakePlaylistCard(AimDrillType drill, Color accentColor)
+        private static VisualElement MakeCardRow()
         {
-            var card = new VisualElement();
-            card.style.width = 204;
-            card.style.minHeight = 96;
-            card.style.marginRight = 10; card.style.marginBottom = 10;
-            card.style.paddingLeft = 11; card.style.paddingRight = 11; card.style.paddingTop = 9; card.style.paddingBottom = 9;
+            var row = new VisualElement();
+            row.style.flexDirection = FlexDirection.Row;
+            row.style.justifyContent = Justify.SpaceBetween;
+            row.style.marginBottom = 14;
+            return row;
+        }
+
+        private VisualElement MakePlaylistCard(AimDrillType drill, string shortTitle, string pillTag, Color accentColor, bool isLastInRow = false)
+        {
+            var card = new VisualElement { name = $"card-{drill}" };
+            card.style.flexGrow = 1;
+            card.style.flexBasis = 0;
+            card.style.marginRight = isLastInRow ? 0 : 12;
+            card.style.paddingLeft = 8; card.style.paddingRight = 8; card.style.paddingTop = 8; card.style.paddingBottom = 10;
             card.style.backgroundColor = new Color(0.08f, 0.11f, 0.16f, 1f);
-            SetRadius(card, 9); SetBorder(card, 1, new Color(1f, 1f, 1f, 0.12f));
+            SetRadius(card, 10); SetBorder(card, 1, new Color(1f, 1f, 1f, 0.11f));
 
-            // Accent header strip + badge (instant visual cue!)
-            var topRow = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center, justifyContent = Justify.SpaceBetween, marginBottom = 6 } };
-            var bar = new VisualElement();
-            bar.style.width = 30; bar.style.height = 5; bar.style.backgroundColor = accentColor; SetRadius(bar, 3);
-            var tag = MakeBodyLabel(AimDrillMeta.GetTag(drill), accentColor, 9.5f);
+            var thumb = new PlaylistThumbnail(drill, accentColor);
+            thumb.style.marginBottom = 8;
+            card.Add(thumb);
+
+            var footer = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center, justifyContent = Justify.SpaceBetween, paddingLeft = 3, paddingRight = 3 } };
+            var title = MakeBodyLabel(shortTitle, Color.white, 12.5f);
+            title.style.unityFontStyleAndWeight = FontStyle.Bold;
+            var tag = MakeBodyLabel(pillTag, accentColor, 9.5f);
             tag.style.unityFontStyleAndWeight = FontStyle.Bold;
-            topRow.Add(bar); topRow.Add(tag);
+            footer.Add(title); footer.Add(tag);
+            card.Add(footer);
 
-            var title = MakeBodyLabel(AimDrillMeta.GetDisplayName(drill), Color.white, 12.5f);
-            title.style.unityFontStyleAndWeight = FontStyle.Bold; title.style.marginBottom = 3;
-            var desc = MakeBodyLabel(AimDrillMeta.GetDescription(drill), new Color(0.62f, 0.72f, 0.82f), 10f);
-            desc.style.whiteSpace = WhiteSpace.Normal;
-
-            card.Add(topRow); card.Add(title); card.Add(desc);
             card.RegisterCallback<ClickEvent>(evt =>
             {
                 _selectedPlaylistDrill = drill;
                 RefreshPlaylistSelectionStyles();
-                if (evt.clickCount >= 2) LaunchDrill(drill); // Double-click launches immediately!
+                if (evt.clickCount >= 2) LaunchDrill(drill);
             });
             _playlistCards[drill] = card;
             return card;

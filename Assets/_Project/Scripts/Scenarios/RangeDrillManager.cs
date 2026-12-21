@@ -450,7 +450,7 @@ namespace AimLock.Scenarios
             if (aDone && bDone)
             {
                 _waitingNextWave = true;
-                _nextWaveDelay = _rng.RangeFloat(0.28f, 0.65f);
+                _nextWaveDelay = _rng.RangeFloat(0.24f, 0.52f);
             }
         }
 
@@ -612,6 +612,12 @@ namespace AimLock.Scenarios
 
                 peekBotA?.TickBot(dt, playerEye);
                 peekBotB?.TickBot(dt, playerEye);
+
+                // Safety net: ensure a new wave always queues if both bots are inactive/retreated
+                if (!_waitingNextWave)
+                {
+                    CheckWaveEnd();
+                }
 
                 if (_waitingNextWave)
                 {

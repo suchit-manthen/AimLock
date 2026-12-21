@@ -331,9 +331,8 @@ namespace AimLock.Bots.Peeks
 
                 case PeekPhase.PeekingOut:
                     _offset = PeekCurveMath.MoveTowardHuman(_offset, _targetOffset, spd, 36f, 44f, ref _vel, dt);
-                    // Drop crouch right as the bot clears the wall corner (0.27s transition to 1.40m!)
                     if (_crouchMidPeek && _offset > _edgeLocal + 0.12f) _wantsCrouch = true;
-                    if (Mathf.Abs(_offset - _targetOffset) < 0.03f && Mathf.Abs(_vel) < 0.25f)
+                    if (Mathf.Abs(_offset - _targetOffset) < 0.05f && Mathf.Abs(_vel) < 0.35f)
                     {
                         _vel = 0f;
                         _exposedTimer = 0f;
@@ -359,7 +358,7 @@ namespace AimLock.Bots.Peeks
 
                 case PeekPhase.Retreating:
                     _offset = PeekCurveMath.MoveTowardHuman(_offset, 0f, spd, 34f, 42f, ref _vel, dt);
-                    if (_offset <= 0.02f)
+                    if (_offset <= 0.04f)
                     {
                         _offset = 0f; _vel = 0f;
                         _phase = PeekPhase.Done;

@@ -43,6 +43,7 @@ namespace AimLock.Bots
         private float _stridePhase;
         private Vector3 _playerEye;
         private bool _hitboxesBuilt;
+        private bool _cycleFinishedSent;
         private GameObject _muzzleFlash;
         private float _flashTimer;
         private Material _flashMat;
@@ -120,6 +121,7 @@ namespace AimLock.Bots
             CrouchBlend01 = 0f;
             _stridePhase = 0f;
             _flashTimer = 0f;
+            _cycleFinishedSent = false;
             if (_muzzleFlash != null) _muzzleFlash.SetActive(false);
 
             _behavior = CreateBehavior(type);
@@ -247,8 +249,12 @@ namespace AimLock.Bots
                 OnBotFiredAtPlayer?.Invoke(this);
             }
 
-            if (step.Phase == PeekPhase.Done)
+            if (step.Phase == PeekPhase.Done && !_cycleFinishedSent)
             {
+                _cycleFinishedSent = true;
+                // CRITICAL FIX: Despawn bot once it retreats back behind cover so RangeDrillManager
+                // immediately schedules the next peek instead of stalling behind the wall forever!
+                Despawn();
                 OnBotCycleFinished?.Invoke(this);
             }
         }
