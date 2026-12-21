@@ -373,6 +373,10 @@ namespace AimLock.Scenarios
             // Optional slight random wall-depth offset so bots demonstrate true perspective/angle variety!
             float depthJitter = _rng.RangeFloat(-0.25f, 1.35f);
 
+            string activeGameId = movementController != null && movementController.ActiveProfile != null
+                ? movementController.ActiveProfile.Id
+                : "valorant";
+
             PeekContext MakeCtx(AngleNodeData node, bool fakeMix) => new PeekContext
             {
                 HiddenPos = node.HiddenPos + Vector3.forward * depthJitter,
@@ -383,7 +387,8 @@ namespace AimLock.Scenarios
                 BotDifficultySpeedMult = diffSpeed,
                 ShootBackDelayMs = shootBackMs,
                 ShootBackEnabled = true,
-                UseFakeThenSwing = fakeMix
+                UseFakeThenSwing = fakeMix,
+                GameId = activeGameId
             };
 
             switch (ActiveDrill)

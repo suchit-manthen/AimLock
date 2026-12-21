@@ -38,19 +38,26 @@ namespace AimLock.Bots
         public Vector3 WallEdgePos;     // Lateral edge coordinate at bot depth
         public Vector3 PeekDir;         // Normalized XZ direction from cover out into lane
         public Vector3 PlayerEyePos;
-        public float MaxRunSpeedMps;    // Game-accurate speed (CS2 215HU/s, Val 5.4m/s, DL 6.8m/s)
+        public float MaxRunSpeedMps;    // Game-accurate speed (Val 5.4m/s, CS2 5.46m/s, DL 6.8m/s)
         public float BotDifficultySpeedMult;
         public float ShootBackDelayMs;
         public bool ShootBackEnabled;
         public bool UseFakeThenSwing;
+        public string GameId;           // "valorant", "cs2", "deadlock" — selects authentic ground physics!
     }
 
     public struct PeekStepOutput
     {
         public Vector3 Position;
+        public Vector3 VelocityWorld;
+        public Vector3 AccelWorld;
         public float SpeedMps;
         public bool WantsCrouch;
         public bool WantsFireNow;
+        public bool IsAirborne;
+        public float AirProgress01;
+        public bool JustLanded;
+        public bool IsStopping;
         public PeekPhase Phase;
     }
 

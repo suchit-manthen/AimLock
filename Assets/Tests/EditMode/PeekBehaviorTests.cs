@@ -100,5 +100,50 @@ namespace AimLock.Tests.EditMode
             }
             Assert.Greater(maxY, 0.9f, "Jump spot peek must follow a clear parabolic arc above 0.9m.");
         }
+
+        [Test]
+        public void ValorantPhysics_ReachesDeadzoneInRealisticTime_AndJiggleFinishesCleanly()
+        {
+            float v = 5.4f;
+            float tDeadzone = 0f;
+            for (int i = 0; i < 64; i++)
+            {
+                v = PeekPhysics.StepAxisVelocity(v, 0f, 5.4f, "valorant", 1f / 128f, out _);
+                tDeadzone += 1f / 128f;
+                if (v <= PeekPhysics.ValorantDeadzoneMps) break;
+            }
+            Assert.GreaterOrEqual(tDeadzone, 0.07f, "Valorant stop should not be an instant teleport.");
+            Assert.LessOrEqual(tDeadzone, 0.14f, "Valorant stop must hit 1.485 m/s deadzone in ~98ms (high friction).");
+
+            // Jiggle peek reverses and completes cleanly with zero softlock
+            var ctx = MakeTestContext();
+            ctx.GameId = "valorant";
+            var jiggle = new JigglePeekBehavior();
+            jiggle.Begin(ctx, new SeededRng(17));
+            bool done = false;
+            float maxVel = 0f;
+            for (int i = 0; i < 900; i++)
+            {
+                var s = jiggle.Tick(1f / 128f);
+                if (s.SpeedMps > maxVel) maxVel = s.SpeedMps;
+                if (s.Phase == PeekPhase.Done) { done = true; break; }
+            }
+            Assert.IsTrue(done, "Jiggle peek must always terminate at Done.");
+            Assert.Greater(maxVel, 3.0f, "Jiggle peek should accelerate briskly.");
+
+            // Jump spot emits airborne + landing triggers
+            var jump = new JumpSpotPeekBehavior();
+            jump.Begin(ctx, new SeededRng(23));
+            bool sawAir = false, sawLand = false;
+            for (int i = 0; i < 400; i++)
+            {
+                var s = jump.Tick(1f / 128f);
+                if (s.IsAirborne) sawAir = true;
+                if (s.JustLanded) sawLand = true;
+                if (s.Phase == PeekPhase.Done) break;
+            }
+            Assert.IsTrue(sawAir, "Jump spot must report IsAirborne.");
+            Assert.IsTrue(sawLand, "Jump spot must report JustLanded for squash recovery.");
+        }
     }
 }

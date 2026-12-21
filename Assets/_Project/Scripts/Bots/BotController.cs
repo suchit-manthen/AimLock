@@ -6,14 +6,17 @@ using UnityEngine;
 namespace AimLock.Bots
 {
     /// <summary>
-    /// Full M3 Humanoid Peek Bot:
+    /// Full M3 Humanoid Peek Bot (upgraded with Valorant-reference biomechanical movement!):
     /// - Standardized 1.80m standing / 1.40m crouching (0.27s transition!) hitboxes
-    /// - True 3-point LOS visibility check (Head, Chest, Outer Shoulder) against World cover walls
-    /// - Logs exact frame when bot becomes visible to player eye (for true reaction time & TTK)
-    /// - Runs any of the 8 human-like IPeekBehavior strategies
+    /// - Zero-slip athletic stride integration driven directly by real meters displaced
+    /// - Hip-yaw split, momentum banking, landing squash, rifle recoil kick &amp; real barrel muzzle flash
+    /// - True 4-point LOS visibility check (Head, Chest, Left/Right Shoulders) against World cover walls
+    /// - Automatic despawn after retreating behind cover so peek waves NEVER softlock
     /// </summary>
     public sealed class BotController : MonoBehaviour
     {
+        private const float StrideCycleMeters = 1.90f; // Full Left+Right athletic running cycle
+
         [SerializeField] private BotVisualRig visualRig;
         [SerializeField] private LayerMask worldOcclusionMask = 1; // Default layer
         [SerializeField] private int targetLayer = 6;
@@ -27,6 +30,7 @@ namespace AimLock.Bots
         public float FirstVisibleTime { get; private set; }
         public int CurrentHp { get; private set; }
         public float CrouchBlend01 { get; private set; }
+        public float LastHipYawDeg => visualRig != null ? visualRig.CurrentHipYawDeg : 0f;
 
         public event Action<BotController> OnBotFiredAtPlayer;
         public event Action<BotController> OnBotCycleFinished;
@@ -41,6 +45,8 @@ namespace AimLock.Bots
         private CapsuleCollider _legsCol;
 
         private float _stridePhase;
+        private float _maxRunSpeedMps = 5.4f;
+        private Vector3 _prevPos;
         private Vector3 _playerEye;
         private bool _hitboxesBuilt;
         private bool _cycleFinishedSent;
@@ -62,8 +68,38 @@ namespace AimLock.Bots
             if (_hitboxesBuilt) return;
             _hitboxesBuilt = true;
 
-            _hitboxRoot = new GameObject("Hitboxes").transform;
-            _hitboxRoot.SetParent(transform, false);
+            // Reuse serialized Hitboxes child created during scene build (never duplicate at runtime!)
+            Transform existing = transform.Find("Hitboxes");
+            if (existing != null)
+            {
+                _hitboxRoot = existing;
+                _headCol = existing.Find("HB_Head")?.GetComponent<CapsuleCollider>();
+                _chestCol = existing.Find("HB_Chest")?.GetComponent<CapsuleCollider>();
+                _stomachCol = existing.Find("HB_Stomach")?.GetComponent<CapsuleCollider>();
+                _shoulderLCol = existing.Find("HB_ShoulderL")?.GetComponent<CapsuleCollider>();
+                _shoulderRCol = existing.Find("HB_ShoulderR")?.GetComponent<CapsuleCollider>();
+                _legsCol = existing.Find("HB_Legs")?.GetComponent<CapsuleCollider>();
+                if (_headCol != null && _chestCol != null && _stomachCol != null && _shoulderLCol != null && _shoulderRCol != null && _legsCol != null)
+                {
+                    foreach (var hb in existing.GetComponentsInChildren<Hitbox>(true))
+                    {
+                        hb.Initialize(this, hb.Zone);
+                    }
+                    Transform existingFlash = transform.Find("BotMuzzleFlash");
+                    if (existingFlash != null)
+                    {
+                        _muzzleFlash = existingFlash.gameObject;
+                        _muzzleFlash.SetActive(false);
+                    }
+                    return;
+                }
+            }
+
+            if (_hitboxRoot == null)
+            {
+                _hitboxRoot = new GameObject("Hitboxes").transform;
+                _hitboxRoot.SetParent(transform, false);
+            }
 
             // Standardized 1.80m standing dimensions matching Blender bot 1:1
             _headCol = MakeCapsule("HB_Head", HitZone.Head, new Vector3(0f, 1.675f, 0f), 0.118f, 0.23f);
@@ -73,15 +109,15 @@ namespace AimLock.Bots
             _shoulderRCol = MakeCapsule("HB_ShoulderR", HitZone.Shoulder, new Vector3(0.305f, 1.30f, 0f), 0.088f, 0.44f);
             _legsCol = MakeCapsule("HB_Legs", HitZone.Legs, new Vector3(0f, 0.46f, 0f), 0.145f, 0.92f);
 
-            // Compact muzzle flash indicator when bot shoots back
+            // Compact muzzle flash anchored dynamically to BotVisualRig.MuzzleTip!
             Shader unlit = Shader.Find("Universal Render Pipeline/Unlit");
             if (unlit == null) unlit = Shader.Find("Sprites/Default");
-            _flashMat = new Material(unlit) { color = new Color(1f, 0.55f, 0.15f, 1f) };
+            _flashMat = new Material(unlit) { color = new Color(1f, 0.62f, 0.20f, 1f) };
             _muzzleFlash = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             _muzzleFlash.name = "BotMuzzleFlash";
             _muzzleFlash.transform.SetParent(transform, false);
-            _muzzleFlash.transform.localPosition = new Vector3(0.18f, 1.36f, 0.36f);
-            _muzzleFlash.transform.localScale = Vector3.one * 0.14f;
+            _muzzleFlash.transform.localPosition = new Vector3(0.11f, 1.38f, 0.72f);
+            _muzzleFlash.transform.localScale = Vector3.one * 0.13f;
             var flashCol = _muzzleFlash.GetComponent<Collider>();
             if (flashCol != null)
             {
@@ -114,12 +150,13 @@ namespace AimLock.Bots
 
             ActivePeekType = type;
             _playerEye = ctx.PlayerEyePos;
+            _maxRunSpeedMps = ctx.MaxRunSpeedMps > 0.5f ? ctx.MaxRunSpeedMps : 5.4f;
             CurrentHp = maxHp;
             IsAlive = true;
             WasEverVisible = false;
             FirstVisibleTime = 0f;
             CrouchBlend01 = 0f;
-            _stridePhase = 0f;
+            _stridePhase = rng.RangeFloat(0f, Mathf.PI * 2f); // Never spawn two identical robots in lockstep!
             _flashTimer = 0f;
             _cycleFinishedSent = false;
             if (_muzzleFlash != null) _muzzleFlash.SetActive(false);
@@ -128,9 +165,14 @@ namespace AimLock.Bots
             _behavior.Begin(ctx, rng);
 
             transform.position = ctx.HiddenPos;
+            _prevPos = ctx.HiddenPos;
             FacePlayerHorizontal(ctx.PlayerEyePos);
             SyncHitboxesToStance(0f);
-            if (visualRig != null) visualRig.ApplyPose(0f, 0f, 0f);
+            if (visualRig != null)
+            {
+                visualRig.ResetMotionState();
+                visualRig.ApplyDynamicPose(0f, Vector3.zero, Vector3.zero, _maxRunSpeedMps, _stridePhase, false, 0f, false, 0.016f);
+            }
 
             CurrentPhase = PeekPhase.Hidden;
             gameObject.SetActive(true);
@@ -182,7 +224,6 @@ namespace AimLock.Bots
 
         public bool CheckAnyPartVisible(Vector3 eyePos)
         {
-            // 4-point raycast against World cover layer: head, chest, left & right outer shoulders
             Vector3 head = GetHeadWorldCenter();
             Vector3 chest = _chestCol != null ? _chestCol.transform.position : (transform.position + Vector3.up * 1.3f);
             Vector3 shL = _shoulderLCol != null ? _shoulderLCol.transform.position : chest;
@@ -214,6 +255,10 @@ namespace AimLock.Bots
             }
 
             PeekStepOutput step = _behavior.Tick(dt);
+            Vector3 delta = step.Position - _prevPos;
+            float horizDisp = new Vector2(delta.x, delta.z).magnitude;
+            _prevPos = step.Position;
+
             transform.position = step.Position;
             FacePlayerHorizontal(playerEyePos);
 
@@ -222,10 +267,28 @@ namespace AimLock.Bots
             float targetCrouch = step.WantsCrouch ? 1f : 0f;
             CrouchBlend01 = Mathf.MoveTowards(CrouchBlend01, targetCrouch, dt / crouchSec);
 
-            _stridePhase += dt * step.SpeedMps * 2.2f;
+            // ZERO-SLIP stride phase driven directly by real world meters displaced!
+            if (!step.IsAirborne && horizDisp > 0.0001f)
+            {
+                _stridePhase += (horizDisp / StrideCycleMeters) * (Mathf.PI * 2f);
+            }
+
+            Vector3 localVel = transform.InverseTransformDirection(step.VelocityWorld);
+            Vector3 localAcc = transform.InverseTransformDirection(step.AccelWorld);
+
             if (visualRig != null)
             {
-                visualRig.ApplyPose(CrouchBlend01, step.SpeedMps / 5.4f, _stridePhase);
+                if (step.JustLanded) visualRig.NotifyLanded();
+                visualRig.ApplyDynamicPose(
+                    CrouchBlend01,
+                    localVel,
+                    localAcc,
+                    _maxRunSpeedMps,
+                    _stridePhase,
+                    step.IsAirborne,
+                    step.AirProgress01,
+                    step.IsStopping,
+                    dt);
             }
             SyncHitboxesToStance(CrouchBlend01);
 
@@ -240,11 +303,19 @@ namespace AimLock.Bots
 
             if (step.WantsFireNow && CheckAnyPartVisible(_playerEye))
             {
+                if (visualRig != null) visualRig.NotifyShotFired();
                 if (_muzzleFlash != null)
                 {
-                    _muzzleFlash.transform.localPosition = new Vector3(0.18f, Mathf.Lerp(1.36f, 1.02f, CrouchBlend01), 0.36f);
+                    if (visualRig != null && visualRig.MuzzleTip != null)
+                    {
+                        _muzzleFlash.transform.position = visualRig.MuzzleTip.position;
+                    }
+                    else
+                    {
+                        _muzzleFlash.transform.localPosition = new Vector3(0.11f, Mathf.Lerp(1.38f, 1.04f, CrouchBlend01), 0.72f);
+                    }
                     _muzzleFlash.SetActive(true);
-                    _flashTimer = 0.06f;
+                    _flashTimer = 0.055f;
                 }
                 OnBotFiredAtPlayer?.Invoke(this);
             }
@@ -252,8 +323,6 @@ namespace AimLock.Bots
             if (step.Phase == PeekPhase.Done && !_cycleFinishedSent)
             {
                 _cycleFinishedSent = true;
-                // CRITICAL FIX: Despawn bot once it retreats back behind cover so RangeDrillManager
-                // immediately schedules the next peek instead of stalling behind the wall forever!
                 Despawn();
                 OnBotCycleFinished?.Invoke(this);
             }
@@ -265,15 +334,16 @@ namespace AimLock.Bots
             float standHeadY = Profile != null ? Profile.StandingHeadCenterY : 1.675f;
             float crouchHeadY = Profile != null ? Profile.CrouchingHeadCenterY : 1.275f;
 
-            // Head drops EXACTLY -0.40m (1.80m crown -> 1.40m crown) matching user spec table!
-            float headY = Mathf.Lerp(standHeadY, crouchHeadY, crouch01);
-            _headCol.transform.localPosition = new Vector3(0f, headY, 0.06f * crouch01);
-            _chestCol.transform.localPosition = new Vector3(0f, Mathf.Lerp(1.33f, 0.99f, crouch01), 0.04f * crouch01);
-            _stomachCol.transform.localPosition = new Vector3(0f, Mathf.Lerp(1.07f, 0.78f, crouch01), 0f);
-            _shoulderLCol.transform.localPosition = new Vector3(-0.305f, Mathf.Lerp(1.30f, 0.96f, crouch01), 0.03f * crouch01);
-            _shoulderRCol.transform.localPosition = new Vector3(0.305f, Mathf.Lerp(1.30f, 0.96f, crouch01), 0.03f * crouch01);
-            _legsCol.height = Mathf.Lerp(0.92f, 0.62f, crouch01);
-            _legsCol.transform.localPosition = new Vector3(0f, Mathf.Lerp(0.46f, 0.31f, crouch01), 0f);
+            // Smooth ease-out-heavy visual match (strictly 1.80m -> 1.40m crown in 0.27s!)
+            float c = 1f - Mathf.Pow(1f - Mathf.Clamp01(crouch01), 1.75f);
+            float headY = Mathf.Lerp(standHeadY, crouchHeadY, c);
+            _headCol.transform.localPosition = new Vector3(0f, headY, 0.06f * c);
+            _chestCol.transform.localPosition = new Vector3(0f, Mathf.Lerp(1.33f, 0.99f, c), 0.04f * c);
+            _stomachCol.transform.localPosition = new Vector3(0f, Mathf.Lerp(1.07f, 0.78f, c), 0f);
+            _shoulderLCol.transform.localPosition = new Vector3(-0.305f, Mathf.Lerp(1.30f, 0.96f, c), 0.03f * c);
+            _shoulderRCol.transform.localPosition = new Vector3(0.305f, Mathf.Lerp(1.30f, 0.96f, c), 0.03f * c);
+            _legsCol.height = Mathf.Lerp(0.92f, 0.62f, c);
+            _legsCol.transform.localPosition = new Vector3(0f, Mathf.Lerp(0.46f, 0.31f, c), 0f);
         }
 
         private void FacePlayerHorizontal(Vector3 eyePos)
@@ -293,12 +363,13 @@ namespace AimLock.Bots
                 case PeekType.Hold:         return new HoldPeekBehavior();
                 case PeekType.Jiggle:       return new JigglePeekBehavior();
                 case PeekType.ShoulderBait: return new ShoulderBaitPeekBehavior();
-                case PeekType.NormalClose:  return new CommitPeekBehavior(PeekType.NormalClose, 0.58f, 0.85f, 0.95f, 0.45f, 0.80f);
-                case PeekType.QuickPop:     return new CommitPeekBehavior(PeekType.QuickPop,    0.45f, 0.72f, 1.18f, 0.28f, 0.50f);
-                case PeekType.WideSwing:    return new CommitPeekBehavior(PeekType.WideSwing,   1.35f, 2.05f, 1.05f, 0.50f, 0.85f);
-                case PeekType.CrouchPeek:   return new CommitPeekBehavior(PeekType.CrouchPeek,  0.65f, 1.05f, 0.94f, 0.48f, 0.82f, crouchMidPeek: true);
+                case PeekType.NormalClose:  return new CommitPeekBehavior(PeekType.NormalClose, 0.56f, 0.86f, 1.00f, 0.36f, 0.68f);
+                // QuickPop = Ferrari Peek burst (high speed momentum swing matching Valorant video!)
+                case PeekType.QuickPop:     return new CommitPeekBehavior(PeekType.QuickPop,    0.85f, 1.45f, 1.22f, 0.24f, 0.44f);
+                case PeekType.WideSwing:    return new CommitPeekBehavior(PeekType.WideSwing,   1.45f, 2.20f, 1.06f, 0.40f, 0.72f);
+                case PeekType.CrouchPeek:   return new CommitPeekBehavior(PeekType.CrouchPeek,  0.65f, 1.05f, 0.96f, 0.42f, 0.76f, crouchMidPeek: true);
                 case PeekType.JumpSpot:     return new JumpSpotPeekBehavior();
-                default:                    return new CommitPeekBehavior(PeekType.NormalClose, 0.58f, 0.85f, 0.95f, 0.45f, 0.80f);
+                default:                    return new CommitPeekBehavior(PeekType.NormalClose, 0.56f, 0.86f, 1.00f, 0.36f, 0.68f);
             }
         }
     }

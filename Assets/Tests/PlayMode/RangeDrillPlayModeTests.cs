@@ -232,6 +232,16 @@ namespace AimLock.Tests.PlayMode
             }
             Assert.IsFalse(activeBot.IsAlive, "Bot must despawn automatically after retreating so next peek spawns without needing to kill it!");
             Assert.IsTrue(cycleFinishedFired, "OnBotCycleFinished must fire when a missed bot finishes retreating.");
+
+            // Verify procedural hip-yaw split engages cleanly during a full-speed lateral peek
+            var visualRig = activeBot.GetComponent<BotVisualRig>();
+            Assert.IsNotNull(visualRig, "BotVisualRig missing on PeekBot.");
+            visualRig.ResetMotionState();
+            for (int f = 0; f < 45; f++)
+            {
+                visualRig.ApplyDynamicPose(0f, new Vector3(-5.8f, 0f, 0.4f), new Vector3(-18f, 0f, 0f), 5.4f, 1.15f + f * 0.02f, false, 0f, false, 1f / 60f);
+            }
+            Assert.Less(visualRig.CurrentHipYawDeg, -35f, "Hips must yaw sharply toward lateral travel vector during full-speed peek!");
             _ = botGo;
         }
     }
